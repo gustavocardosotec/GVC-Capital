@@ -1,0 +1,62 @@
+// Comunicação com o backend (/api). Nenhuma chave existe no navegador:
+// só os tokens de sessão do próprio usuário.
+const K = 'gvc.session';
+let sessao = null;
+try { sessao = JSON.parse(localStorage.getItem(K) || sessionStorage.getItem(K) || 'null'); } catch { sessao = null; }
+
+export const temSessao = () => !!(sessao && sessao.refresh_token);
+const guardar = (s, manter) => {
+  const alvo = manter === false ? sessionStorage : (sessionStorage.getItem(K) ? sessionStorage : localStorage);
+  sessao = s;
+  localStorage.removeItem(K); sessionStorage.removeItem(K);
+  if (s) (manter === false ? sessionStorage : alvo).setItem(K, JSON.stringify(s));
+};
+
+async function post(url, corpo, token) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify(corpo || {})
+  });
+  let j = {}; try { j = await r.json(); } catch { /* vazio */ }
+  if (!r.ok) { const e = new Error(j.error || 'Erro de conexão'); e.status = r.status; throw e; }
+  return j;
+}
+
+export async function entrar(email, password, manter) {
+  const s = await post('/api/login', { email, password });
+  guardar(s, manter);
+}
+
+async function renovar() {
+  if (!sessao) throw Object.assign(new Error('Sessão expirada'), { status: 401 });
+  const modoSessao = !!sessionStorage.getItem(K);
+  try {
+    const s = await post('/api/refresh', { refresh_token: sessao.refresh_token });
+    guardar(s, !modoSessao);
+  } catch (e) {
+    if (e.status === 401) guardar(null);
+    throw e;
+  }
+}
+
+export async function db(op, table, extra = {}) {
+  if (!sessao) throw Object.assign(new Error('Sem sessão'), { status: 401 });
+  if (sessao.expires_at * 1000 < Date.now() + 30000) await renovar();
+  try { return await post('/api/db', { op, table, ...extra }, sessao.access_token); }
+  catch (e) {
+    if (e.status !== 401) throw e;
+    await renovar();
+    return post('/api/db', { op, table, ...extra }, sessao.access_token);
+  }
+}
+
+// Remove a conta DESTE aparelho por completo (tokens, cache, service worker).
+export async function sair(global = false) {
+  try { if (sessao) await post('/api/logout', { global }, sessao.access_token); } catch { /* segue limpando */ }
+  sessao = null;
+  try { localStorage.clear(); sessionStorage.clear(); } catch { /* */ }
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* */ }
+  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* */ }
+  location.replace('/');
+}

@@ -1,0 +1,49 @@
+<div align="center">
+
+<img src="assets/icons/icon-192.png" alt="Logo do GVC Capital" width="120">
+
+# GVC Capital
+
+Do primeiro real ao último gasto, tudo no seu bolso.
+Sistema pessoal de finanças, mobile first, feito para o dia a dia.
+
+**Finanças Particulares** · Versão 1.0.0
+
+</div>
+
+---
+
+## 📄 Sobre o app
+
+Aplicativo web de uso pessoal para organizar o dinheiro sem planilha e sem caderno. Reúne rendas, contas, investimentos, caixinhas por objetivo e todos os gastos em um painel bonito, rápido e feito para abrir no celular a qualquer momento. No computador ganha menu lateral e painel em colunas.
+
+## ✨ O que tem
+
+- Tela de login segura, com senha oculta e botão para mostrar, e acesso automático quando o aparelho já está conectado.
+- Painel inicial enxuto: patrimônio total com animação, entradas e saídas do mês, limite de gastos e últimos lançamentos.
+- Rendas com nome, emoji e foto (SENAI, Pé de meia, salário…), com botão de "recebi agora".
+- Contas e investimentos com saldo, percentual do CDI e rendimento estimado por mês.
+- Caixinhas para separar a renda por objetivo, com porcentagem, meta e barra de progresso.
+- Lançamentos de gasto, entrada e dinheiro guardado, com categorias e emojis. O saldo se atualiza sozinho.
+- Gráficos por categoria e dos últimos 6 meses, e planilha Excel ou CSV gerada na hora.
+- Tema escuro e claro, instalável no celular e no PC, com modo offline para consulta.
+- Botão para sair e remover a conta por completo do aparelho, e outro para apagar todos os dados.
+
+## 🔒 Segurança
+
+Nenhuma chave existe neste repositório nem no navegador. O login e o acesso ao banco passam pelo backend na Vercel (`/api`), que usa variáveis de ambiente. Cada pessoa só enxerga o que é dela por regras de segurança no banco (RLS). Cabeçalhos de segurança e política de conteúdo (CSP) estão em `vercel.json`.
+
+Variáveis necessárias na Vercel (veja `.env.example`): `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY`.
+
+## 👤 Créditos
+
+Idealização, desenvolvimento e design: Gustavo Vicente Cardoso (GVC Dev)
+GitHub: @gustavocardosotec · Instagram: @gvc.dev
+Sintaxe feita por: **Claude** (Anthropic)
+
+## ⚖️ Direitos
+
+Criação, conteúdo, logo e marca: Gustavo Vicente Cardoso.
+© 2026 Gustavo Vicente Cardoso, GVC Capital · Todos os direitos reservados.
+
+⚠️ Este repositório é público apenas para visualização. Não é permitido copiar, modificar, redistribuir ou usar o código, as imagens, a logo ou o nome da marca, no todo ou em parte, sem autorização por escrito do autor.
