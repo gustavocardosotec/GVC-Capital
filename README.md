@@ -39,9 +39,10 @@ Variáveis necessárias na Vercel (veja `.env.example`): `SUPABASE_URL` e `SUPAB
 
 ## 👤 Créditos
 
-Idealização, desenvolvimento e design: Gustavo Vicente Cardoso (GVC Dev)
-GitHub: @gustavocardosotec · Instagram: @gvc.dev
-Sintaxe feita por: **Claude** (Anthropic)
+Criado por **Gustavo Vicente Cardoso (GVC Dev)**  
+Instagram: [@gvc.dev](https://www.instagram.com/gvc.dev/)  
+
+Sintaxe feita por: [**Claude**](https://www.anthropic.com/claude) (Anthropic)
 
 ## ⚖️ Direitos
 
