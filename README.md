@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icons/icon-192.png" alt="Logo do GVC Capital" width="120">
+<img src="logo-horizontal-escuro.png" alt="Logo do GVC Capital" width="120">
 
 # GVC Capital
 
