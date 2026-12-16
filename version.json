@@ -1,15 +1,14 @@
 {
-  "versao": "1.2",
-  "titulo": "Mais controle, menos esquecimento",
-  "descricao": "Agora seu dinheiro fica mais protegido e você entende melhor para onde ele vai.",
+  "versao": "1.3",
+  "titulo": "Painel no celular e tudo no tamanho certo",
+  "descricao": "Agora o app abre no celular com um painel só para olhar e o menu da conta ficou rápido e leve.",
   "site": "gvc-capital.vercel.app",
   "notas": [
-    "↩️ Estorno no lugar de apagar: o histórico fica sempre completo",
-    "🔒 Caixinhas intocáveis, com prazo, reserva de emergência e resgate com motivo",
-    "⚖️ Dividir a renda do mês entre as caixinhas com um toque",
-    "📈 Projeção de quanto cada caixinha rende, já com imposto e inflação",
-    "🧪 Simulador “e se…” para testar o mês sem mexer nos seus dados",
-    "🎁 Lembrete de testes grátis para cancelar antes de cobrar",
-    "📥 Importar extrato em CSV, backup com verificação e modo só leitura"
+    "📱 Painel do celular: resumo do seu dinheiro numa tela só, sem botões de mexer",
+    "👤 Toque na sua foto e veja só o essencial: trocar de conta ou sair",
+    "📤 Exportar para Excel (ou CSV) por mês, por ano ou de tudo",
+    "🏠 Ícone novo e inteiro: casinha, G e bolinha laranja no celular e no computador",
+    "📐 Caixas de Ajustes e Conta com o tamanho certo, sem espaço sobrando",
+    "🔎 Logo maior e legível no canto do app"
   ]
 }
