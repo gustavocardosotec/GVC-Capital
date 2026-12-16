@@ -1,0 +1,15 @@
+{
+  "versao": "1.2",
+  "titulo": "Mais controle, menos esquecimento",
+  "descricao": "Agora seu dinheiro fica mais protegido e você entende melhor para onde ele vai.",
+  "site": "gvc-capital.vercel.app",
+  "notas": [
+    "↩️ Estorno no lugar de apagar: o histórico fica sempre completo",
+    "🔒 Caixinhas intocáveis, com prazo, reserva de emergência e resgate com motivo",
+    "⚖️ Dividir a renda do mês entre as caixinhas com um toque",
+    "📈 Projeção de quanto cada caixinha rende, já com imposto e inflação",
+    "🧪 Simulador “e se…” para testar o mês sem mexer nos seus dados",
+    "🎁 Lembrete de testes grátis para cancelar antes de cobrar",
+    "📥 Importar extrato em CSV, backup com verificação e modo só leitura"
+  ]
+}

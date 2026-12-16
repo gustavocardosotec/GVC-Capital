@@ -1,9 +1,11 @@
 // POST /api/db  { op, table, id, data }
 // Ponte segura para o banco: usa o token do próprio usuário, então o RLS do
 // Supabase garante que cada pessoa só enxerga e altera o que é dela.
-const { env, json, body } = require('./_lib');
+const { env, json, body, verificarSenha } = require('./_lib');
 
-const TABELAS = ['config', 'rendas', 'contas', 'caixinhas', 'lancamentos'];
+const TABELAS = ['config', 'rendas', 'contas', 'caixinhas', 'lancamentos', 'dividas', 'fixos', 'testes'];
+// logos: só imagem em data URL, pequena
+const FOTO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 module.exports = async (req, res) => {
@@ -13,7 +15,7 @@ module.exports = async (req, res) => {
   const tok = String(req.headers.authorization || '').replace(/^Bearer /, '');
   if (!tok) return json(res, 401, { error: 'Não autenticado' });
 
-  const { op, table, id, data } = body(req);
+  const { op, table, id, data, senha } = body(req);
   if (JSON.stringify(data || {}).length > 400000) return json(res, 413, { error: 'Dados grandes demais' });
 
   let uid = null;
@@ -44,26 +46,42 @@ module.exports = async (req, res) => {
 
   try {
     if (op === 'all') {
-      const [cfg, rendas, contas, caixinhas, lancamentos] = await Promise.all([
+      const opc = p => tudo(p).catch(() => []); // tabelas da v1.1: não derrubam o app se o SQL 005 ainda não rodou
+      const [cfg, rendas, contas, caixinhas, lancamentos, dividas, fixos, testes] = await Promise.all([
         tudo('config?select=*'),
         tudo('rendas?select=*&order=created_at.asc'),
         tudo('contas?select=*&order=created_at.asc'),
         tudo('caixinhas?select=*&order=created_at.asc'),
-        tudo('lancamentos?select=*&order=data.desc,created_at.desc')
+        tudo('lancamentos?select=*&order=data.desc,created_at.desc'),
+        opc('dividas?select=*&order=created_at.asc'),
+        opc('fixos?select=*&order=created_at.asc'),
+        opc('testes?select=*&order=fim.asc')
       ]);
-      return json(res, 200, { config: cfg[0] || null, rendas, contas, caixinhas, lancamentos });
+      return json(res, 200, { config: cfg[0] || null, rendas, contas, caixinhas, lancamentos, dividas, fixos, testes });
     }
     if (op === 'wipe') {
+      const v = await verificarSenha(url, key, tok, senha);
+      if (!v.ok) return json(res, v.status, { error: v.msg });
       await rest('rpc/wipe_my_data', { method: 'POST', body: '{}' });
       return json(res, 200, { ok: true });
     }
     if (!TABELAS.includes(table)) return json(res, 400, { error: 'Tabela inválida' });
     const d = { ...(data || {}) };
-    delete d.id; delete d.created_at; delete d.user_id;
+    const nid = d.id; delete d.id; delete d.created_at; delete d.user_id;
+    // livro-razão: lançamento nunca é apagado (use estorno). Só o "apagar tudo" limpa.
+    if (op === 'delete' && table === 'lancamentos') return json(res, 403, { error: 'Lançamentos não são apagados: use o estorno' });
+    if (d.regras != null && (!Array.isArray(d.regras) || d.regras.length > 60 || d.regras.some(r => !r || typeof r.p !== 'string' || typeof r.c !== 'string' || r.p.length > 40 || r.c.length > 40))) return json(res, 400, { error: 'Regras inválidas' });
+    // mexer no fechamento de mês exige a senha (é a "chave de pânico")
+    if (table === 'config' && 'fechado_ate' in d) { const v = await verificarSenha(url, key, tok, senha); if (!v.ok) return json(res, v.status, { error: v.msg }); }
+    if (d.foto != null && (typeof d.foto !== 'string' || d.foto.length > 150000 || !FOTO.test(d.foto))) return json(res, 400, { error: 'Imagem inválida ou grande demais' });
 
     if (op === 'insert') {
-      const { j } = await rest(table, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ...d, user_id: uid }) });
-      return json(res, 200, j[0]);
+      // id gerado no aparelho = clique duplo/reenvio não duplica (a 2ª tentativa bate na chave e vira "ok")
+      const idc = UUID.test(String(nid)) ? { id: nid } : {};
+      try {
+        const { j } = await rest(table, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ...d, ...idc, user_id: uid }) });
+        return json(res, 200, j[0]);
+      } catch (e) { if (idc.id && /duplicate key/i.test(e.message)) return json(res, 200, { id: idc.id, repetido: true }); throw e; }
     }
     if (op === 'upsert' && table === 'config') {
       d.updated_at = new Date().toISOString();

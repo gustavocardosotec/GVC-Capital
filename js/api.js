@@ -40,22 +40,24 @@ async function renovar() {
   }
 }
 
-export async function db(op, table, extra = {}) {
+async function autenticado(url, corpo) {
   if (!sessao) throw Object.assign(new Error('Sem sessão'), { status: 401 });
   if (sessao.expires_at * 1000 < Date.now() + 30000) await renovar();
-  try { return await post('/api/db', { op, table, ...extra }, sessao.access_token); }
+  try { return await post(url, corpo, sessao.access_token); }
   catch (e) {
     if (e.status !== 401) throw e;
     await renovar();
-    return post('/api/db', { op, table, ...extra }, sessao.access_token);
+    return post(url, corpo, sessao.access_token);
   }
 }
+export const db = (op, table, extra = {}) => autenticado('/api/db', { op, table, ...extra });
+export const trocarSenha = (atual, nova) => autenticado('/api/conta', { acao: 'senha', atual, nova });
 
 // Remove a conta DESTE aparelho por completo (tokens, cache, service worker).
 export async function sair(global = false) {
   try { if (sessao) await post('/api/logout', { global }, sessao.access_token); } catch { /* segue limpando */ }
   sessao = null;
-  try { localStorage.clear(); sessionStorage.clear(); } catch { /* */ }
+  try { const inst = localStorage.getItem('gvc.inst'); localStorage.clear(); sessionStorage.clear(); if (inst) localStorage.setItem('gvc.inst', inst); } catch { /* */ }
   try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* */ }
   try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* */ }
   location.replace('/');
