@@ -1,4 +1,4 @@
-/* GVC Capital v1.3 · mobile first · tudo arredondado · só anima transform/opacity (GPU) */
+/* GVC Capital v1.4 · mobile first · tudo arredondado · só anima transform/opacity (GPU) */
 :root{--bg:#0a1325;--bg2:#101c33;--card:#15233f;--card2:#1c2e50;--tx:#f4f7ff;--mut:#93a1bd;--line:#ffffff14;
 --y:#fbb726;--o:#f4511e;--g:#2ecc8f;--r:#ff5d6c;--b:#5aa9ff;--rad:28px;--r2:20px;--nav:68px;--sh:0 8px 24px #0004;
 --ease:cubic-bezier(.2,.8,.2,1);--sp:#101c33;
@@ -208,14 +208,34 @@ button.av{border:0;padding:0;color:inherit}
 /* painel do celular: cabe na tela, só para olhar */
 .pn .nav{display:none}
 .pn main{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
-.pn-wrap{display:flex;flex-direction:column;gap:clamp(8px,1.6dvh,14px);min-height:calc(100dvh - 34px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+.pn-wrap{display:flex;flex-direction:column;gap:clamp(7px,1.3dvh,12px);min-height:calc(100dvh - 34px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 .pn-wrap .top{margin-bottom:0}
-.pn-hero{padding:clamp(16px,3dvh,26px) 20px}
-.pn-hero .big{font-size:clamp(1.9rem,8.5vw,2.6rem)}
-.pn-hero .badge{margin:4px 6px 0 0}
-.pn-tri{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.pn-tri .card{padding:12px;border-radius:22px}
-.pn-tri .v{font-family:var(--fd);font-weight:600;font-size:clamp(.82rem,3.6vw,1.05rem);white-space:nowrap}
-.pn-card{padding:clamp(12px,2dvh,18px);border-radius:24px;display:grid;gap:10px}
-.pn-fill{flex:1 1 auto;align-content:start}
-.pn-wrap>.btn{margin-top:auto}
+.pn-hero{padding:clamp(14px,2.4dvh,22px) 20px}
+.pn-hero .big{font-size:clamp(1.9rem,8.5vw,2.5rem)}
+.pn-hero .badge{margin:2px 6px 0 0}
+.split{height:8px;border-radius:99px;background:#fbb72655;overflow:hidden;margin-top:14px;position:relative;z-index:1}
+.split i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#5aa9ff,#2ecc8f)}
+.split-l{display:flex;justify-content:space-between;gap:8px;font-size:.74rem;color:#b9c4dc;margin-top:6px;position:relative;z-index:1}
+.pn-tri{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pn-tri .card{padding:11px 12px;border-radius:20px;display:grid;gap:2px}
+.pn-tri small{font-size:.74rem}
+.pn-tri .v{font-family:var(--fd);font-weight:600;font-size:clamp(.8rem,3.5vw,1rem);white-space:nowrap}
+.pn-card{padding:clamp(11px,1.8dvh,16px) 16px;border-radius:22px;display:grid;gap:8px;align-content:start}
+.pn-duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pn-duo .pn-card{gap:3px}.pn-duo .num{font-size:1.05rem}.pn-duo small{font-size:.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pn-fill{flex:1 1 auto;align-content:space-evenly}
+.pn-cx{display:grid;gap:5px}
+.pn-ult{display:none}
+@media(min-height:860px){.pn-ult{display:grid}}
+.pn-wrap>.btn{margin-top:auto;flex:none}
+/* v1.4 · duas colunas sem buracos (Ajustes e Conta) */
+.cols,.cols>.col{display:grid;gap:14px;min-width:0}
+.cols>.col{align-content:start}
+@media(min-width:900px){.cols{grid-template-columns:1fr 1fr;align-items:start}}
+/* marca em texto na lateral (o logo em imagem ficava pequeno) */
+.brand{display:flex;align-items:center;gap:12px;margin:2px 0 18px 6px}
+.brand img{width:58px;height:58px;flex:none}
+.bt{display:grid;line-height:1;min-width:0}
+.bt b{font:700 2rem var(--fd);letter-spacing:-.02em;color:var(--tx)}
+.bt i{font:500 .82rem var(--fd);font-style:normal;color:var(--y);letter-spacing:.36em;margin-top:3px}
+.bt small{font-size:.8rem;color:var(--mut);margin-top:7px;white-space:nowrap}

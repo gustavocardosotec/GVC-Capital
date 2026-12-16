@@ -1,14 +1,13 @@
 {
-  "versao": "1.3",
-  "titulo": "Painel no celular e tudo no tamanho certo",
-  "descricao": "Agora o app abre no celular com um painel só para olhar e o menu da conta ficou rápido e leve.",
+  "versao": "1.4",
+  "titulo": "Painel mais completo e telas alinhadas",
+  "descricao": "O painel do celular ficou mais bonito e útil, as telas ficaram arrumadas e você exporta a planilha do período que quiser.",
   "site": "gvc-capital.vercel.app",
   "notas": [
-    "📱 Painel do celular: resumo do seu dinheiro numa tela só, sem botões de mexer",
-    "👤 Toque na sua foto e veja só o essencial: trocar de conta ou sair",
-    "📤 Exportar para Excel (ou CSV) por mês, por ano ou de tudo",
-    "🏠 Ícone novo e inteiro: casinha, G e bolinha laranja no celular e no computador",
-    "📐 Caixas de Ajustes e Conta com o tamanho certo, sem espaço sobrando",
-    "🔎 Logo maior e legível no canto do app"
+    "📱 Painel do celular redesenhado: patrimônio, entradas, dívidas, contas a pagar e caixinhas",
+    "↩️ Botão de voltar em todas as telas do celular e atalho para voltar ao painel",
+    "📤 Exportar Excel ou CSV de qualquer período: dia a dia, semanas, mês, ano ou tudo",
+    "📐 Caixas de Ajustes e Conta alinhadas em duas colunas, sem buracos",
+    "🔎 Nome do app na lateral do PC agora em texto grande e fácil de ler"
   ]
 }

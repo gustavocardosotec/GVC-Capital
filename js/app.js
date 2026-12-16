@@ -20,7 +20,7 @@ const desktop = () => matchMedia('(min-width:900px)').matches;
 /* ---------- dados ---------- */
 const sum = (a, f) => a.reduce((s, x) => s + Number(f(x) || 0), 0);
 const arm = () => (sessionStorage.getItem('gvc.session') ? sessionStorage : localStorage);
-const doMes = m => S.lanc.filter(l => l.data.startsWith(m));
+const doMes = m => { if (m.includes('..')) { const [de, ate] = m.split('..'); return S.lanc.filter(l => l.data >= de && l.data <= ate); } return S.lanc.filter(l => l.data.startsWith(m)); }; // m = '2026-12', '2026', '' (tudo) ou 'de..ate'
 const doMesCalc = m => doMes(m).filter(l => l.categoria !== 'Ajuste'); // ajuste de conferência não entra nos totais
 const indexa = () => { S.est = new Set(S.lanc.filter(l => l.estorno_de).map(l => l.estorno_de)); };
 const livre = l => { const o = l.estorno_de ? byId(S.lanc, l.estorno_de) : l; return !!o && !o.fixo_id && !o.divida_id; };
@@ -86,7 +86,7 @@ async function salvar(btn, fn, msg) {
 /* ---------- peças ---------- */
 const navMes = () => `<div class="mes"><button class="ib" data-a="mes" data-d="-1" aria-label="Mês anterior">‹</button><b>${mesLabel(S.mes)}</b><button class="ib" data-a="mes" data-d="1" aria-label="Próximo mês">›</button></div>`;
 const vazio = (e, t, b) => `<div class="vazio"><b>${e}</b>${t}${b || ''}</div>`;
-const topo = (titulo, sub, back) => `<div class="top">${back ? '<a class="ib vm" href="#/mais" aria-label="Voltar">‹</a>' : ''}<div class="sp"><h1>${titulo}</h1>${sub ? `<small>${sub}</small>` : ''}</div><button class="ib" data-a="oculto" aria-label="Ocultar valores">${ocBtn()}</button><button class="ib" data-a="tema" aria-label="Trocar tema">${S.cfg.tema === 'claro' ? '🌙' : '☀️'}</button></div>`;
+const topo = (titulo, sub, back) => `<div class="top">${back ? `<a class="ib vm" href="${back === 1 ? '#/mais' : back}" aria-label="Voltar">‹</a>` : ''}<div class="sp"><h1>${titulo}</h1>${sub ? `<small>${sub}</small>` : ''}</div><button class="ib" data-a="oculto" aria-label="Ocultar valores">${ocBtn()}</button><button class="ib" data-a="tema" aria-label="Trocar tema">${S.cfg.tema === 'claro' ? '🌙' : '☀️'}</button></div>`;
 const campo = (rot, inp) => `<label class="field"><span>${rot}</span>${inp}</label>`;
 const chips = (lista, a) => `<div class="chips">${lista.map(x => `<button type="button" class="chip" data-a="${a}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
 const itemL = l => {
@@ -111,7 +111,7 @@ function skeleton() {
 V.home = () => {
   const r = resumo(S.mes), pat = patrimonio(), rend = rendTotal(), cats = porCat(S.mes), tot = sum(cats, c => c[1]), lim = Number(S.cfg.meta_mensal), livreM = gastoLivre(S.mes), ult = S.lanc.slice(0, 5), dev = devendo(), ap = aPagar().slice(0, 4), tl = testesAlerta();
   const novo = !S.contas.length && !S.lanc.length;
-  return `<div class="top" style="--i:0"><button class="av" data-a="gaveta" aria-label="Minha conta">${img(S.cfg.foto, '😎')}</button><div class="sp"><h1>${saud()}, ${esc(primeiro(S.cfg.nome))}!</h1><small>${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</small></div><button class="ib" data-a="oculto" aria-label="Ocultar valores">${ocBtn()}</button><button class="ib" data-a="tema" aria-label="Trocar tema">${S.cfg.tema === 'claro' ? '🌙' : '☀️'}</button></div>
+  return `<div class="top" style="--i:0"><button class="av" data-a="gaveta" aria-label="Minha conta">${img(S.cfg.foto, '😎')}</button><div class="sp"><h1>${saud()}, ${esc(primeiro(S.cfg.nome))}!</h1><small>${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</small></div><a class="ib vm" href="#/painel" aria-label="Voltar ao painel">📊</a><button class="ib" data-a="oculto" aria-label="Ocultar valores">${ocBtn()}</button><button class="ib" data-a="tema" aria-label="Trocar tema">${S.cfg.tema === 'claro' ? '🌙' : '☀️'}</button></div>
   <div class="grid dash">
    <div class="hero c8" style="--i:1"><small>Patrimônio total</small><div class="big num" data-conta="${pat}">${brl(pat)}</div><span class="badge">📈 rendendo ~${brl(rend)} por mês</span>${dev > 0 ? `<span class="badge" style="margin-left:6px">💳 devendo ${brl(dev)}</span>` : ''}</div>
    <div class="card c4" style="--i:2"><div class="stats"><div class="stat"><small class="mut">Entrou</small><div class="v pos">${brl(r.ent)}</div></div><div class="stat"><small class="mut">Saiu</small><div class="v neg">${brl(r.sai)}</div></div></div>
@@ -131,13 +131,13 @@ V.extrato = () => {
   const L = doMes(S.mes).filter(l => S.filtro === 'tudo' || l.tipo === S.filtro || (S.filtro === 'aporte' && l.tipo === 'resgate')), g = {};
   L.forEach(l => (g[l.data] = g[l.data] || []).push(l));
   const f = [['tudo', 'Tudo'], ['gasto', '💸 Gastos'], ['renda', '💰 Entradas'], ['aporte', '🎯 Guardados']];
-  return `${topo('Extrato', `${L.length} lançamentos`)}${navMes()}<div class="chips">${f.map(x => `<button class="chip ${S.filtro === x[0] ? 'on' : ''}" data-a="filtro" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
+  return `${topo('Extrato', `${L.length} lançamentos`, '#/home')}${navMes()}<div class="chips">${f.map(x => `<button class="chip ${S.filtro === x[0] ? 'on' : ''}" data-a="filtro" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
   <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn sm sec" data-a="importar">📥 Importar (CSV)</button><button class="btn sm" data-a="exportar">📤 Exportar Excel</button></div><div class="card">${Object.keys(g).length ? Object.keys(g).sort().reverse().map(d => `<div class="dia">${diaLabel(d)}</div>${g[d].map(itemL).join('')}`).join('') : vazio('🧾', 'Nada por aqui neste mês.')}</div>`;
 };
 
 V.contas = () => {
   const tipos = [...new Set(S.contas.map(c => c.tipo))], fil = S.fTipo === 'tudo' || !tipos.includes(S.fTipo) ? 'tudo' : S.fTipo, L = S.contas.filter(c => fil === 'tudo' || c.tipo === fil);
-  return `${topo('Contas e investimentos', `${brl(sum(S.contas, c => c.saldo))} · rende ~${brl(sum(S.contas, rendMes))}/mês`)}
+  return `${topo('Contas e investimentos', `${brl(sum(S.contas, c => c.saldo))} · rende ~${brl(sum(S.contas, rendMes))}/mês`, '#/home')}
   ${tipos.length > 1 ? `<div class="chips"><button class="chip ${fil === 'tudo' ? 'on' : ''}" data-a="fTipo" data-v="tudo">Tudo</button>${tipos.map(t => `<button class="chip ${fil === t ? 'on' : ''}" data-a="fTipo" data-v="${t}">${(TIPOS[t] || TIPOS.outro)[0]} ${(TIPOS[t] || TIPOS.outro)[1]}</button>`).join('')}</div>` : ''}
   <div class="lista2">${L.map(c => `<button class="card li" data-a="editConta" data-id="${c.id}">${ic(c, '🏦')}<span class="sp"><div class="t">${esc(c.nome)}</div><div class="d">${(TIPOS[c.tipo] || TIPOS.outro)[1]}${cdiTxt(c) ? ' · ' + cdiTxt(c) : ''}</div></span><span class="val">${brl(c.saldo)}</span></button>`).join('')}</div>
   ${S.contas.length ? '' : `<div class="card">${vazio('🏦', 'Cadastre os lugares onde seu dinheiro fica.')}</div>`}${addBtn('novaConta', 'Nova conta ou investimento')}
@@ -212,46 +212,56 @@ V.relatorios = () => {
   <div class="card c6"><h2>Últimos 6 meses</h2>${barras(ms)}<p class="hint">🟩 entradas · 🟧 gastos</p></div>
   <div class="card c6"><h2>De onde veio 💰</h2><div class="rel">${Object.entries(orig).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="row"><span class="sp">${esc(k)}</span><b>${brl(v)}</b></div>`).join('') || '<p class="hint">Sem entradas neste mês.</p>'}</div></div>
   <div class="card c6"><h2>Para onde foi 🧭</h2><div class="rel"><div class="row"><span class="sp">🧾 Fixos e dívidas</span><b>${brl(fixosPagos)}</b></div><div class="row"><span class="sp">🛍️ Gasto livre</span><b>${brl(lv)}</b></div><div class="row"><span class="sp">🎯 Guardado</span><b>${brl(r.apo)}</b></div><div class="row"><span class="sp">✨ Sobrou</span><b class="${sobra >= 0 ? 'pos' : 'neg'}">${brl(sobra)}</b></div></div></div>
-  <div class="card c12"><h2>Ferramentas 🧰</h2><p class="hint" style="margin-bottom:12px">Planilha bonita, simulador de “e se…” e backup com verificação de integridade.</p><div class="row2"><button class="btn" data-a="xlsx">📥 Excel (.xlsx)</button><button class="btn sec" data-a="csv">📄 CSV</button><button class="btn sec" data-a="simular">🧪 Simulador</button><button class="btn sec" data-a="backup">💾 Backup</button></div><button class="btn sec" style="margin-top:12px" data-a="verificar">🔍 Verificar um backup</button></div></div>`;
+  <div class="card c12"><h2>Ferramentas 🧰</h2><p class="hint" style="margin-bottom:12px">Planilha bonita, simulador de “e se…” e backup com verificação de integridade.</p><div class="row2"><button class="btn" style="grid-column:1/-1" data-a="exportar">📥 Exportar Excel ou CSV · mês, ano ou período</button><button class="btn sec" data-a="simular">🧪 Simulador</button><button class="btn sec" data-a="backup">💾 Backup</button></div><button class="btn sec" style="margin-top:12px" data-a="verificar">🔍 Verificar um backup</button></div></div>`;
 };
 
-V.conta = () => `${topo('Minha conta', 'Perfil, senha e acesso', 1)}<div class="grid dash">
+V.conta = () => `${topo('Minha conta', 'Perfil, senha e acesso', 1)}<div class="cols"><div class="col">
   <form class="card c6 grid" data-f="perfil"><h2>Perfil 😎</h2>${logoCampo(S.cfg.foto, '😎', 'perfil')}
    ${campo('Seu nome', `<input name="nome" maxlength="40" value="${esc(S.cfg.nome || '')}">`)}<button class="btn">Salvar perfil</button></form>
-  <form class="card c6 grid" data-f="senha"><h2>Alterar senha 🔐</h2>
-   ${campo('Senha atual', '<input type="password" name="atual" autocomplete="current-password" required>')}
-   ${campo('Nova senha (mín. 8 caracteres)', '<input type="password" name="nova" autocomplete="new-password" minlength="8" required>')}
-   ${campo('Repita a nova senha', '<input type="password" name="nova2" autocomplete="new-password" minlength="8" required>')}<button class="btn">Alterar senha</button></form>
   <div class="card c6 grid"><h2>Sessão 🔒</h2>
    <button class="btn sec" data-a="sair">🚪 Sair e limpar este aparelho</button>
    <button class="btn sec" data-a="sairTodos">📵 Sair de todos os aparelhos</button>
    <p class="hint">“Sair e limpar” remove sua conta, sessão e cache deste aparelho por completo. Use em computador de outra pessoa.</p></div>
-  <details class="zona c6"><summary>Opções avançadas <i>⌄</i></summary><div class="grid"><p class="hint">Apagar remove rendas, contas, caixinhas, dívidas, gastos fixos, lançamentos e perfil. Não dá para desfazer.</p><button class="btn perigo" data-a="wipe">🗑️ Apagar todos os meus dados</button></div></details></div>`;
+  </div><div class="col">
+  <form class="card c6 grid" data-f="senha"><h2>Alterar senha 🔐</h2>
+   ${campo('Senha atual', '<input type="password" name="atual" autocomplete="current-password" required>')}
+   ${campo('Nova senha (mín. 8 caracteres)', '<input type="password" name="nova" autocomplete="new-password" minlength="8" required>')}
+   ${campo('Repita a nova senha', '<input type="password" name="nova2" autocomplete="new-password" minlength="8" required>')}<button class="btn">Alterar senha</button></form>
+  <details class="zona c6"><summary>Opções avançadas <i>⌄</i></summary><div class="grid"><p class="hint">Apagar remove rendas, contas, caixinhas, dívidas, gastos fixos, lançamentos e perfil. Não dá para desfazer.</p><button class="btn perigo" data-a="wipe">🗑️ Apagar todos os meus dados</button></div></details>
+  </div></div>`;
 
 const btnInstalar = () => { const i = instalado(); return `<button class="btn ${i ? 'ok' : 'sec'}" data-a="instalar">${i ? '✅ App instalado · toque para instalar de novo' : '📲 Instalar o app'}</button>`; };
 V.ajustes = () => { const fe = S.cfg.fechado_ate, atual = hoje().slice(0, 7), opts = Array.from({ length: 12 }, (_, i) => addMes(atual, -(i + 1)));
-  return `${topo('Ajustes do app', 'Como o app funciona para você', 1)}<div class="grid dash">
+  return `${topo('Ajustes do app', 'Como o app funciona para você', 1)}<div class="cols"><div class="col">
   <div class="card c6 grid"><h2>Aparência 🎨</h2><div class="chips"><button class="chip ${S.cfg.tema === 'claro' ? '' : 'on'}" data-a="tema" data-v="escuro">🌙 Escuro</button><button class="chip ${S.cfg.tema === 'claro' ? 'on' : ''}" data-a="tema" data-v="claro">☀️ Claro</button></div></div>
-  <form class="card c6 grid" data-f="cfg"><h2>Limites e hábitos 🎯</h2>${campo('Limite de gasto livre por mês (R$)', `<input name="meta_mensal" inputmode="decimal" value="${Number(S.cfg.meta_mensal) ? String(S.cfg.meta_mensal).replace('.', ',') : ''}" placeholder="0,00">`)}${campo('Quanto vale sua hora de trabalho (R$)', `<input name="valor_hora" inputmode="decimal" value="${Number(S.cfg.valor_hora) ? String(S.cfg.valor_hora).replace('.', ',') : ''}" placeholder="opcional">`)}<p class="hint">Gastos fixos e dívidas não entram no limite. Com o valor da hora, cada gasto mostra quanto tempo de trabalho ele custa.</p><button class="btn">Salvar</button></form>
   <div class="card c6 grid"><h2>Tela inicial no celular 📱</h2><p class="hint">Ao abrir o app no celular, mostra um painel só para olhar (sem botões de mexer). De lá você abre o app completo quando quiser.</p><div class="chips"><button class="chip ${pnOn() ? 'on' : ''}" data-a="pnPref" data-v="1">📊 Painel</button><button class="chip ${pnOn() ? '' : 'on'}" data-a="pnPref" data-v="0">🧭 App completo</button></div></div>
   <div class="card c6 grid"><h2>Modo só leitura 🔒</h2><p class="hint">Para olhar saldo e metas sem risco de mexer em nada. Só vale neste aparelho.</p><div class="chips"><button class="chip ${S.ro ? 'on' : ''}" data-a="ro">${S.ro ? '🔒 Ligado' : '🔓 Desligado'}</button></div></div>
+  <div class="card c6 grid"><h2>Sobre o app ℹ️</h2><div class="row"><span class="sp mut">Versão</span><b>v${VERSAO}</b></div><div class="row"><span class="sp mut">Site oficial</span><b>${SITE}</b></div><button class="btn sec" data-a="atualizar">🔄 Buscar atualização</button><p class="hint">O app se atualiza sozinho. Feito por Gustavo Vicente Cardoso (GVC Dev).</p></div>
+  </div><div class="col">
+  <form class="card c6 grid" data-f="cfg"><h2>Limites e hábitos 🎯</h2>${campo('Limite de gasto livre por mês (R$)', `<input name="meta_mensal" inputmode="decimal" value="${Number(S.cfg.meta_mensal) ? String(S.cfg.meta_mensal).replace('.', ',') : ''}" placeholder="0,00">`)}${campo('Quanto vale sua hora de trabalho (R$)', `<input name="valor_hora" inputmode="decimal" value="${Number(S.cfg.valor_hora) ? String(S.cfg.valor_hora).replace('.', ',') : ''}" placeholder="opcional">`)}<p class="hint">Gastos fixos e dívidas não entram no limite. Com o valor da hora, cada gasto mostra quanto tempo de trabalho ele custa.</p><button class="btn">Salvar</button></form>
   <div class="card c6 grid"><h2>Fechar meses 🗝️</h2><p class="hint">${fe ? `Meses fechados até <b>${mesLabel(fe)}</b>. ` : ''}Mês fechado não aceita lançamento novo nem alteração: só estorno. Pede sua senha.</p>${campo('Fechar até', `<select id="fechMes">${opts.map(m => `<option value="${m}">${mesLabel(m)}</option>`).join('')}</select>`)}<button class="btn sec" data-a="fechar">🔒 Fechar meses</button>${fe ? '<button class="btn sec" data-a="reabrir">🔓 Reabrir todos</button>' : ''}</div>
   <div class="card c6 grid"><h2>Instalação 📲</h2>${btnInstalar()}<p class="hint">Funciona no celular e no computador. Se der erro, o botão continua aqui para tentar de novo.</p></div>
-  <div class="card c6 grid"><h2>Sobre o app ℹ️</h2><div class="row"><span class="sp mut">Versão</span><b>v${VERSAO}</b></div><div class="row"><span class="sp mut">Site oficial</span><b>${SITE}</b></div><button class="btn sec" data-a="atualizar">🔄 Buscar atualização</button><p class="hint">O app se atualiza sozinho. Feito por Gustavo Vicente Cardoso (GVC Dev).</p></div></div>`; };
+  </div></div>`; };
 
 const pnOn = () => localStorage.getItem('gvc.pn') !== '0';
 V.painel = () => {
   const m = hoje().slice(0, 7), r = resumo(m), pat = patrimonio(), rend = rendTotal(), lim = Number(S.cfg.meta_mensal), lv = gastoLivre(m), dev = devendo(), ap = aPagar(), cx = S.caixinhas.slice(0, 3), sobra = r.ent - r.sai - r.apo;
-  const pagar = ap.length ? `<div class="row"><span class="ic sm">🗓️</span><span class="sp"><b>${ap.length} ${ap.length === 1 ? 'conta' : 'contas'} a pagar</b><small class="mut" style="display:block">Próxima: ${esc(ap[0].nome)}${ap[0].quando ? ' · ' + dataBR(ap[0].quando).slice(0, 5) : ''}</small></span><b class="num">${brl(sum(ap, a => a.valor))}</b></div>` : `<div class="row"><span class="ic sm">✅</span><span class="sp"><b>Nada a pagar neste mês</b></span></div>`;
+  const emC = sum(S.contas, c => c.saldo), emX = sum(S.caixinhas, c => c.guardado), tp = emC + emX, ult = S.lanc.slice(0, 3);
+  const em = l => (l.estorno_de ? '↩️' : l.tipo === 'gasto' ? emojiCat(l.categoria) : l.tipo === 'renda' ? '💰' : '🎯');
+  const sg = l => (l.estorno_de ? '↩' : { renda: '+', gasto: '−', aporte: '→', resgate: '←' }[l.tipo]);
+  const livreTxt = lim > 0 ? (lv > lim ? `🚨 estourou ${brl(lv - lim)}` : `${brl(lim - lv)} livres`) : brl(lv);
   return `<div class="pn-wrap"><div class="top"><button class="av" data-a="gaveta" aria-label="Minha conta">${img(S.cfg.foto, '😎')}</button><div class="sp"><h1>${saud()}, ${esc(primeiro(S.cfg.nome))}!</h1><small>${mesLabel(m)} · só para olhar</small></div><button class="ib" data-a="oculto" aria-label="Ocultar valores">${ocBtn()}</button><button class="ib" data-a="tema" aria-label="Trocar tema">${S.cfg.tema === 'claro' ? '🌙' : '☀️'}</button></div>
-  <div class="hero pn-hero"><small>Patrimônio total</small><div class="big num">${brl(pat)}</div><span class="badge">📈 rendendo ~${brl(rend)} por mês</span>${dev > 0 ? `<span class="badge">💳 devendo ${brl(dev)}</span>` : ''}</div>
-  <div class="pn-tri"><div class="card"><small class="mut">Entrou</small><div class="v pos">${brl(r.ent)}</div></div><div class="card"><small class="mut">Saiu</small><div class="v neg">${brl(r.sai)}</div></div><div class="card"><small class="mut">Sobrou</small><div class="v ${sobra >= 0 ? 'pos' : 'neg'}">${brl(sobra)}</div></div></div>
-  <div class="card pn-card"><div class="row"><small class="mut sp">${lim > 0 ? 'Gasto livre do mês' : 'Gasto livre no mês'}</small><b class="num">${lim > 0 ? (lv > lim ? `🚨 estourou ${brl(lv - lim)}` : brl(lim - lv) + ' livres') : brl(lv)}</b></div>${lim > 0 ? `<div style="margin-top:8px">${barra(lv / lim * 100, lv > lim * .9 ? 'red' : '')}</div>` : ''}</div>
-  <div class="card pn-card pn-fill"><b class="num">🎯 Caixinhas</b>${cx.length ? cx.map(c => { const p = c.meta > 0 ? c.guardado / c.meta * 100 : 0; return `<div><div class="row"><span class="sp">${esc(c.emoji || '🎯')} ${esc(c.nome)}</span><b class="num">${brl(c.guardado)}</b></div>${c.meta > 0 ? `<div style="margin-top:5px">${barra(p)}</div>` : ''}</div>`; }).join('') : '<small class="mut">Nenhuma caixinha ainda.</small>'}</div>
-  <div class="card pn-card">${pagar}</div>
+  <div class="hero pn-hero"><small>Patrimônio total</small><div class="big num">${brl(pat)}</div><span class="badge">📈 rendendo ~${brl(rend)} por mês</span>
+   ${tp > 0 ? `<div class="split"><i style="width:${Math.round(emC / tp * 100)}%"></i></div><div class="split-l"><span>🏦 Contas ${brl(emC)}</span><span>🎯 Caixinhas ${brl(emX)}</span></div>` : ''}</div>
+  <div class="pn-tri"><div class="card"><small class="mut">⬆️ Entrou</small><div class="v pos">${brl(r.ent)}</div></div><div class="card"><small class="mut">⬇️ Saiu</small><div class="v neg">${brl(r.sai)}</div></div><div class="card"><small class="mut">✨ Sobrou</small><div class="v ${sobra >= 0 ? 'pos' : 'neg'}">${brl(sobra)}</div></div></div>
+  <div class="card pn-card"><div class="row"><small class="mut sp">🛍️ Gasto livre no mês</small><b class="num">${livreTxt}</b></div>${lim > 0 ? barra(lv / lim * 100, lv > lim * .9 ? 'red' : '') : '<small class="mut">Defina um limite em Ajustes para acompanhar.</small>'}</div>
+  <div class="pn-duo"><div class="card pn-card"><small class="mut">🗓️ A pagar</small><b class="num">${ap.length ? brl(sum(ap, a => a.valor)) : 'Tudo pago ✅'}</b><small class="mut">${ap.length ? `${ap.length} ${ap.length === 1 ? 'conta' : 'contas'} · ${esc(ap[0].nome)}` : 'Nada neste mês'}</small></div>
+   <div class="card pn-card"><small class="mut">💳 Dívidas</small><b class="num ${dev > 0 ? 'neg' : ''}">${dev > 0 ? brl(dev) : 'Em dia ✅'}</b><small class="mut">${dev > 0 ? 'ainda falta pagar' : 'nenhuma dívida aberta'}</small></div></div>
+  <div class="card pn-card pn-fill"><b class="num">🎯 Caixinhas</b>${cx.length ? cx.map(c => { const p = c.meta > 0 ? c.guardado / c.meta * 100 : 0; return `<div class="pn-cx"><div class="row"><span class="sp">${esc(c.emoji || '🎯')} ${esc(c.nome)}</span><b class="num">${brl(c.guardado)}</b></div>${c.meta > 0 ? barra(p) : ''}</div>`; }).join('') : '<small class="mut">Nenhuma caixinha ainda.</small>'}</div>
+  <div class="card pn-card pn-ult"><b class="num">🧾 Últimos lançamentos</b>${ult.length ? ult.map(l => `<div class="row"><span class="ic sm">${em(l)}</span><span class="sp"><div class="t" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.descricao || l.categoria || 'Lançamento')}</div></span><b class="num ${l.tipo === 'renda' ? 'pos' : l.tipo === 'gasto' ? 'neg' : ''}">${sg(l)} ${brl(l.valor)}</b></div>`).join('') : '<small class="mut">Nada lançado ainda.</small>'}</div>
   <a class="btn" href="#/home">🧭 Abrir o app completo</a></div>`;
 };
-V.mais = () => `${topo('Mais', 'Tudo do GVC Capital')}<div class="mais">${MAIS.map(r => `<a class="card" href="#/${r[0]}"><span class="ic">${r[1]}</span><b>${r[2]}</b></a>`).join('')}</div>`;
+V.mais = () => `${topo('Mais', 'Tudo do GVC Capital', '#/home')}<div class="mais">${MAIS.map(r => `<a class="card" href="#/${r[0]}"><span class="ic">${r[1]}</span><b>${r[2]}</b></a>`).join('')}</div>`;
 
 /* ---------- formulários ---------- */
 const logoCampo = (foto, fb, modo = 'logo') => `<div class="pic"><span class="av" id="prev" data-fb="${esc(fb)}">${img(foto, esc(fb))}</span><div class="grid" style="gap:8px"><span class="btn sm sec filebtn">🖼️ ${modo === 'perfil' ? 'Escolher foto' : 'Escolher logo'}<input type="file" accept="image/*" data-foto="${modo}" aria-label="Escolher imagem"></span><button type="button" class="btn sm sec ${foto ? '' : 'hide'}" data-a="rmfoto" id="rmf">Remover</button></div><input type="hidden" name="foto" value="${foto ? esc(foto) : ''}"></div>`;
@@ -390,15 +400,16 @@ async function instalar() {
 
 /* ---------- exportar ---------- */
 const baixar = (blob, nome) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
-const perLabel = p => (p.length === 7 ? mesLabel(p) : p.length === 4 ? `Ano ${p}` : 'Todo o período');
-const lancRows = (p = '') => S.lanc.filter(l => l.data.startsWith(p)).reverse().map(l => { const c = byId(S.contas, l.conta_id), cx = byId(S.caixinhas, l.caixinha_id); return [l.data, l.estorno_de ? 'Estorno' : { gasto: 'Gasto', renda: 'Entrada', aporte: 'Guardado', resgate: 'Resgate' }[l.tipo], l.categoria || '', l.descricao || '', Number(l.valor) * (l.tipo === 'renda' || l.tipo === 'resgate' ? 1 : -1), c ? c.nome : '', cx ? cx.nome : '']; });
+const perLabel = p => (p.includes('..') ? p.split('..').map(dataBR).join(' a ') : p.length === 7 ? mesLabel(p) : p.length === 4 ? `Ano ${p}` : 'Todo o período');
+const perArq = p => (p.includes('..') ? p.replace('..', '_a_') : p || 'tudo');
+const lancRows = (p = '') => doMes(p).reverse().map(l => { const c = byId(S.contas, l.conta_id), cx = byId(S.caixinhas, l.caixinha_id); return [l.data, l.estorno_de ? 'Estorno' : { gasto: 'Gasto', renda: 'Entrada', aporte: 'Guardado', resgate: 'Resgate' }[l.tipo], l.categoria || '', l.descricao || '', Number(l.valor) * (l.tipo === 'renda' || l.tipo === 'resgate' ? 1 : -1), c ? c.nome : '', cx ? cx.nome : '']; });
 function exportCSV(p = S.mes) {
-  const q = v => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+  const q = v => (typeof v === 'number' ? `"${v.toFixed(2).replace('.', ',')}"` : `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`);
   const linhas = [['Data', 'Tipo', 'Categoria', 'Descrição', 'Valor', 'Conta', 'Caixinha'], ...lancRows(p)].map(r => r.map(q).join(';')).join('\r\n');
-  baixar(new Blob(['\ufeff' + linhas], { type: 'text/csv;charset=utf-8' }), `gvc-capital-${p || 'tudo'}.csv`);
+  baixar(new Blob(['\ufeff' + linhas], { type: 'text/csv;charset=utf-8' }), `gvc-capital-${perArq(p)}.csv`);
 }
 async function exportXlsx(p = S.mes) {
-  const m = p, r = resumo(m), cats = porCat(m), tot = sum(cats, c => c[1]), mref = p.length === 7 ? p : hoje().slice(0, 7), meses = [...new Set([...S.lanc.map(l => l.data.slice(0, 7)).filter(x => x.startsWith(p)), ...(p.length === 7 ? [p] : [])])].sort();
+  const m = p, r = resumo(m), cats = porCat(m), tot = sum(cats, c => c[1]), mref = p.length === 7 ? p : hoje().slice(0, 7), meses = [...new Set([...S.lanc.map(l => l.data.slice(0, 7)).filter(x => (p.includes('..') ? x >= p.split('..')[0].slice(0, 7) && x <= p.split('..')[1].slice(0, 7) : x.startsWith(p))), ...(p.length === 7 ? [p] : [])])].sort();
   const dados = {
     sub: `Gerado em ${dataBR(hoje())} · período: ${perLabel(p)}`,
     resumo: [
@@ -419,7 +430,7 @@ async function exportXlsx(p = S.mes) {
       { nome: 'Gastos fixos', titulo: 'Gastos fixos', cols: [{ h: 'Nome', w: 26 }, { h: 'Valor', w: 15, f: 'money' }, { h: 'Dia', w: 8, f: 'int' }, { h: 'Categoria', w: 18 }, { h: 'Ativo', w: 9 }, { h: `Pago em ${mesCurto(mref)}`, w: 14 }], rows: S.fixos.map(f => [f.nome, Number(f.valor), f.dia || '', f.categoria || '', f.ativo ? 'Sim' : 'Não', fixoPago(f, mref) ? 'Pago' : 'Pendente']), total: { rotulo: 'Total', cols: [1] } }
     ]
   };
-  baixar(await gerarXlsx(dados), `gvc-capital-${p || 'tudo'}.xlsx`);
+  baixar(await gerarXlsx(dados), `gvc-capital-${perArq(p)}.xlsx`);
 }
 
 /* ---------- ações (cliques) ---------- */
@@ -466,10 +477,13 @@ const A = {
     sheet('Exportar para Excel 📤', `<p class="hint" style="margin-bottom:12px">Escolha o período. O Excel sai bonito, com resumo, categorias, contas, caixinhas e mais.</p><div class="grid" style="gap:12px">
     <div class="box"><b>📅 Só este mês · ${mesLabel(S.mes)}</b><div class="row2"><button class="btn" data-a="expRun" data-p="${S.mes}" data-t="xlsx">📥 Excel</button><button class="btn sec" data-a="expRun" data-p="${S.mes}" data-t="csv">📄 CSV</button></div></div>
     <div class="box"><b>🗓️ Ano inteiro</b>${campo('Ano', `<select id="expAno">${anos.map(a => `<option value="${a}">${a}</option>`).join('')}</select>`)}<div class="row2"><button class="btn" data-a="expRun" data-p="ano" data-t="xlsx">📥 Excel</button><button class="btn sec" data-a="expRun" data-p="ano" data-t="csv">📄 CSV</button></div></div>
+    <div class="box"><b>🎯 Período que você escolher</b><div class="chips"><button type="button" class="chip" data-a="expAtalho" data-d="7">7 dias</button><button type="button" class="chip" data-a="expAtalho" data-d="30">30 dias</button><button type="button" class="chip" data-a="expAtalho" data-d="90">90 dias</button></div><div class="row2">${campo('De', `<input type="date" id="expDe" value="${hoje().slice(0, 8)}01">`)}${campo('Até', `<input type="date" id="expAte" value="${hoje()}">`)}</div><div class="row2"><button class="btn" data-a="expRun" data-p="faixa" data-t="xlsx">📥 Excel</button><button class="btn sec" data-a="expRun" data-p="faixa" data-t="csv">📄 CSV</button></div></div>
     <div class="box"><b>♾️ Tudo, desde o começo</b><div class="row2"><button class="btn" data-a="expRun" data-p="" data-t="xlsx">📥 Excel</button><button class="btn sec" data-a="expRun" data-p="" data-t="csv">📄 CSV</button></div></div></div>`);
   },
+  expAtalho: el => { const n = +el.dataset.d, d = new Date(); d.setDate(d.getDate() - (n - 1)); $('#expDe').value = d.toLocaleDateString('sv'); $('#expAte').value = hoje(); },
   expRun: async el => {
-    const p = el.dataset.p === 'ano' ? $('#expAno').value : el.dataset.p;
+    let p = el.dataset.p === 'ano' ? $('#expAno').value : el.dataset.p;
+    if (p === 'faixa') { const de = $('#expDe').value, ate = $('#expAte').value; if (!de || !ate) return toast('Escolha as duas datas', true); if (de > ate) return toast('A data inicial vem antes da final', true); p = `${de}..${ate}`; }
     if (el.dataset.t === 'csv') { exportCSV(p); closeSheet(); return toast(`CSV de ${perLabel(p)} baixado 📥`); }
     try { await comLoad(el, () => exportXlsx(p)); closeSheet(); toast(`Planilha de ${perLabel(p)} pronta! 📥`); } catch (e) { toast(e.message || 'Não foi possível gerar a planilha', true); }
   },
@@ -674,14 +688,14 @@ document.addEventListener('change', async e => {
 const rota = () => (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
 function shell() {
   const nav = (r, e, t) => `<a href="#/${r}" data-r="${r}"><i>${e}</i>${t}</a>`;
-  $('#app').innerHTML = `<aside class="side"><img class="lg" alt="GVC Capital">${ROTAS.map(r => `<a href="#/${r[0]}" data-r="${r[0]}"><span>${r[1]}</span>${r[2]}</a>`).join('')}<button class="btn" data-a="novo" data-t="gasto">＋ Novo lançamento</button><button class="eu" data-a="gaveta" aria-label="Minha conta"></button></aside>
+  $('#app').innerHTML = `<aside class="side"><div class="brand"><img alt="" width="58" height="58"><span class="bt"><b>GVC</b><i>CAPITAL</i><small>Finanças particulares</small></span></div>${ROTAS.map(r => `<a href="#/${r[0]}" data-r="${r[0]}"><span>${r[1]}</span>${r[2]}</a>`).join('')}<button class="btn" data-a="novo" data-t="gasto">＋ Novo lançamento</button><button class="eu" data-a="gaveta" aria-label="Minha conta"></button></aside>
   <main><div id="view"></div></main>
   <nav class="nav" aria-label="Principal">${nav('home', '🏠', 'Início')}${nav('extrato', '🧾', 'Extrato')}<button class="fab" data-a="novo" data-t="gasto" aria-label="Novo lançamento">+</button>${nav('contas', '🏦', 'Contas')}${nav('mais', '✨', 'Mais')}</nav>`;
 }
 function pintaShell(r) {
   const eu = $('.eu'); if (!eu) return;
   eu.innerHTML = `<span class="av">${img(S.cfg.foto, '😎')}</span><span class="sp"><b>${esc(primeiro(S.cfg.nome))}</b><small class="mut" style="display:block">Minha conta</small></span>`;
-  $('.side .lg').src = S.cfg.tema === 'claro' ? '/assets/logo-h-claro.png' : '/assets/logo-h-escuro.png';
+  $('.side .brand img').src = S.cfg.tema === 'claro' ? '/assets/icone-transparente.png' : '/assets/icone-casa-branca.png';
   document.querySelectorAll('[data-r]').forEach(a => a.classList.toggle('on', a.dataset.r === r || (a.dataset.r === 'mais' && SUB.includes(r)) || (a.dataset.r === 'ajustes' && r === 'ajustes')));
   eu.classList.toggle('on', r === 'conta');
 }
