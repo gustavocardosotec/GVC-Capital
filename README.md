@@ -7,7 +7,7 @@
 Do primeiro real ao último gasto, tudo no seu bolso.
 Sistema pessoal de finanças, mobile first, feito para o dia a dia.
 
-**Finanças Particulares** · Versão v1.4
+**Finanças Particulares** · Versão v1.5
 
 🌐 Site oficial: [gvc-capital.vercel.app](https://gvc-capital.vercel.app)
 
@@ -28,6 +28,7 @@ Aplicativo web de uso pessoal para organizar o dinheiro sem planilha e sem cader
 - Caixinhas para separar a renda por objetivo, com porcentagem, meta e barra de progresso.
 - Lançamentos de gasto, entrada e dinheiro guardado, com categorias e emojis. O saldo se atualiza sozinho.
 - Gráficos por categoria e dos últimos 6 meses, e planilha Excel ou CSV gerada na hora.
+- Banco de dados: backup em arquivo aberto (JSON) da sua conta, restauração com cópia de segurança e área de administrador com registro de ações.
 - Painel do celular: abre numa tela só com patrimônio, entradas, dívidas, contas a pagar e caixinhas, sem botões de mexer, e o app completo a um toque.
 - Menu rápido da conta (trocar de conta ou sair) e exportação para Excel ou CSV por mês, por ano ou de tudo.
 - Tema escuro e claro, instalável no celular e no PC, com modo offline para consulta.

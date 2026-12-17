@@ -1,13 +1,14 @@
 {
-  "versao": "1.4",
-  "titulo": "Painel mais completo e telas alinhadas",
-  "descricao": "O painel do celular ficou mais bonito e útil, as telas ficaram arrumadas e você exporta a planilha do período que quiser.",
+  "versao": "1.5",
+  "titulo": "Banco de dados, backup e restauração",
+  "descricao": "Agora você faz backup de tudo, restaura quando quiser e leva seus dados para qualquer lugar.",
   "site": "gvc-capital.vercel.app",
   "notas": [
-    "📱 Painel do celular redesenhado: patrimônio, entradas, dívidas, contas a pagar e caixinhas",
-    "↩️ Botão de voltar em todas as telas do celular e atalho para voltar ao painel",
-    "📤 Exportar Excel ou CSV de qualquer período: dia a dia, semanas, mês, ano ou tudo",
-    "📐 Caixas de Ajustes e Conta alinhadas em duas colunas, sem buracos",
-    "🔎 Nome do app na lateral do PC agora em texto grande e fácil de ler"
+    "🗄️ Nova área “Banco de dados” em Conta > Opções avançadas",
+    "💾 Backup em arquivo aberto (JSON): da sua conta, de um período ou de todo o tempo",
+    "📂 Restauração: adicione o que falta ou substitua tudo, com cópia de segurança automática",
+    "👑 Área do administrador: backup, restauração e limpeza de todas as contas, com registro de ações",
+    "⏰ Lembrete de backup no último dia do mês",
+    "🔒 Ações perigosas pedem confirmação e a sua senha"
   ]
 }

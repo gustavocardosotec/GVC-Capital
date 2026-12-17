@@ -2,6 +2,7 @@ import { entrar, temSessao, db, sair, trocarSenha } from './api.js';
 import { $, esc, brl, num, pct, hoje, mesLabel, mesCurto, addMes, addMesData, dataBR, diaLabel, CATS, PAL, toast, sheet, closeSheet, popup, aviso, confirmar, skel, skelLista, donut, barras, contar, fotoParaDataUrl, uid, diasAte } from './ui.js';
 import { projetar, mesesAteMeta, parseCsv, lerExtrato, regrasDeTexto, regrasParaTexto, categoriaPorRegra, gerarIcs, montarBackup, verificarBackup } from './calc.js';
 import { gerarXlsx } from './planilha.js';
+import { criarBanco } from './banco.js';
 
 const { versao: VERSAO, site: SITE, notas: NOTAS, titulo: TITULO, descricao: DESC } = window.GVC; // fonte única: version.json
 const DEF = { nome: 'Gustavo', foto: null, meta_mensal: 0, tema: 'escuro', valor_hora: null, fechado_ate: null, regras: [] };
@@ -14,7 +15,7 @@ const RENDAS = ['🏭 SENAI', '🎓 Pé de meia', '💼 Salário', '💻 Freela'
 const FIXOS = ['💡 Luz', '💧 Água', '🌐 Internet', '📱 Celular', '🏠 Aluguel', '🔥 Gás', '📺 Streaming', '🎓 Mensalidade'];
 const ROTAS = [['home', '🏠', 'Início'], ['extrato', '🧾', 'Extrato'], ['contas', '🏦', 'Contas'], ['rendas', '💰', 'Rendas'], ['caixinhas', '🎯', 'Caixinhas'], ['dividas', '💳', 'Dívidas'], ['fixos', '📌', 'Gastos fixos'], ['relatorios', '📊', 'Relatórios'], ['ajustes', '⚙️', 'Ajustes']];
 const MAIS = [['rendas', '💰', 'Rendas'], ['caixinhas', '🎯', 'Caixinhas'], ['dividas', '💳', 'Dívidas'], ['fixos', '📌', 'Gastos fixos'], ['relatorios', '📊', 'Relatórios'], ['painel', '📱', 'Painel (resumo)'], ['conta', '👤', 'Minha conta'], ['ajustes', '⚙️', 'Ajustes do app']];
-const SUB = ['mais', ...MAIS.map(m => m[0])];
+const SUB = ['mais', 'banco', ...MAIS.map(m => m[0])];
 const desktop = () => matchMedia('(min-width:900px)').matches;
 
 /* ---------- dados ---------- */
@@ -227,7 +228,7 @@ V.conta = () => `${topo('Minha conta', 'Perfil, senha e acesso', 1)}<div class="
    ${campo('Senha atual', '<input type="password" name="atual" autocomplete="current-password" required>')}
    ${campo('Nova senha (mín. 8 caracteres)', '<input type="password" name="nova" autocomplete="new-password" minlength="8" required>')}
    ${campo('Repita a nova senha', '<input type="password" name="nova2" autocomplete="new-password" minlength="8" required>')}<button class="btn">Alterar senha</button></form>
-  <details class="zona c6"><summary>Opções avançadas <i>⌄</i></summary><div class="grid"><p class="hint">Apagar remove rendas, contas, caixinhas, dívidas, gastos fixos, lançamentos e perfil. Não dá para desfazer.</p><button class="btn perigo" data-a="wipe">🗑️ Apagar todos os meus dados</button></div></details>
+  <details class="zona c6"><summary>Opções avançadas <i>⌄</i></summary><div class="grid"><p class="hint">Backup, restauração e apagar dados ficam na área de banco de dados.</p><a class="btn" href="#/banco">🗄️ Banco de dados</a></div></details>
   </div></div>`;
 
 const btnInstalar = () => { const i = instalado(); return `<button class="btn ${i ? 'ok' : 'sec'}" data-a="instalar">${i ? '✅ App instalado · toque para instalar de novo' : '📲 Instalar o app'}</button>`; };
@@ -564,10 +565,12 @@ const A = {
   wipe: async () => {
     const v = await confirmar({ icone: '🗑️', titulo: 'Apagar todos os seus dados?', texto: 'Rendas, contas, caixinhas, dívidas, gastos fixos e lançamentos serão apagados para sempre.', ok: 'Apagar tudo', palavra: 'EXCLUIR', senha: true });
     if (!v) return;
-    try { await db('wipe', undefined, { senha: v.s }); await carregar(); view(); await aviso('✅', 'Dados apagados', 'Sua conta continua ativa, só que vazia.'); } catch (e) { falha(e); }
+    try { await db('wipe', undefined, { senha: v.s }); BK.registrar('apagar_minha'); await carregar(); view(); await aviso('✅', 'Dados apagados', 'Sua conta continua ativa, só que vazia.'); } catch (e) { falha(e); }
   }
 };
 const MUT = new Set(['novo', 'editL', 'novaConta', 'editConta', 'novaRenda', 'editRenda', 'novaCaixa', 'editCaixa', 'novaDivida', 'editDivida', 'novoFixo', 'editFixo', 'novoTeste', 'editTeste', 'receber', 'guardar', 'resgatar', 'dividir', 'pagarFixo', 'pagarDivida', 'estornar', 'del', 'cancelarTeste', 'importar', 'conferir', 'fechar', 'reabrir', 'wipe']);
+const BK = criarBanco({ S, $, esc, toast, popup, aviso, confirmar, hoje, dataBR, addMes, view, rota: () => rota(), carregar, falha, topo, campo, baixar, VERSAO });
+Object.assign(V, BK.V); Object.assign(A, BK.A); BK.MUT.forEach(k => MUT.add(k));
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return;
   if (S.ro && MUT.has(el.dataset.a)) return toast('Modo só leitura ligado 🔒', true);
@@ -697,7 +700,7 @@ function pintaShell(r) {
   eu.innerHTML = `<span class="av">${img(S.cfg.foto, '😎')}</span><span class="sp"><b>${esc(primeiro(S.cfg.nome))}</b><small class="mut" style="display:block">Minha conta</small></span>`;
   $('.side .brand img').src = S.cfg.tema === 'claro' ? '/assets/icone-transparente.png' : '/assets/icone-casa-branca.png';
   document.querySelectorAll('[data-r]').forEach(a => a.classList.toggle('on', a.dataset.r === r || (a.dataset.r === 'mais' && SUB.includes(r)) || (a.dataset.r === 'ajustes' && r === 'ajustes')));
-  eu.classList.toggle('on', r === 'conta');
+  eu.classList.toggle('on', r === 'conta' || r === 'banco');
 }
 function view(anim) {
   const v = $('#view'); if (!v) return;
@@ -735,6 +738,7 @@ async function boot() {
   tema(); shell(); rotear(); fim();
   try { await carregar(); view(!cache); }
   catch (e) { if (e.status === 401) return sair(); falha(e); if (!S.pronto) { S.pronto = true; view(true); } return; }
+  BK.descobrirAdmin();
   if (localStorage.getItem('gvc.v') !== VERSAO) { localStorage.setItem('gvc.v', VERSAO); setTimeout(novidades, 700); }
 }
 const rede = () => { const n = $('#net'); if (n) n.classList.toggle('on', !navigator.onLine); };

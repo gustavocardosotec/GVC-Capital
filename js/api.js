@@ -51,6 +51,7 @@ async function autenticado(url, corpo) {
   }
 }
 export const db = (op, table, extra = {}) => autenticado('/api/db', { op, table, ...extra });
+export const banco = (acao, extra = {}) => autenticado('/api/banco', { acao, ...extra });
 export const trocarSenha = (atual, nova) => autenticado('/api/conta', { acao: 'senha', atual, nova });
 
 // Remove a conta DESTE aparelho por completo (tokens, cache, service worker).

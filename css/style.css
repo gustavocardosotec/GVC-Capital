@@ -1,4 +1,4 @@
-/* GVC Capital v1.4 · mobile first · tudo arredondado · só anima transform/opacity (GPU) */
+/* GVC Capital v1.5 · mobile first · tudo arredondado · só anima transform/opacity (GPU) */
 :root{--bg:#0a1325;--bg2:#101c33;--card:#15233f;--card2:#1c2e50;--tx:#f4f7ff;--mut:#93a1bd;--line:#ffffff14;
 --y:#fbb726;--o:#f4511e;--g:#2ecc8f;--r:#ff5d6c;--b:#5aa9ff;--rad:28px;--r2:20px;--nav:68px;--sh:0 8px 24px #0004;
 --ease:cubic-bezier(.2,.8,.2,1);--sp:#101c33;
@@ -239,3 +239,7 @@ button.av{border:0;padding:0;color:inherit}
 .bt b{font:700 2rem var(--fd);letter-spacing:-.02em;color:var(--tx)}
 .bt i{font:500 .82rem var(--fd);font-style:normal;color:var(--y);letter-spacing:.36em;margin-top:3px}
 .bt small{font-size:.8rem;color:var(--mut);margin-top:7px;white-space:nowrap}
+
+/* v1.5 · banco de dados */
+.card.adm{border-color:#fbb72666}
+.card.adm h2{color:var(--y)}
