@@ -48,3 +48,25 @@ exports.verificarSenha = async (url, key, tok, senha) => {
     return { ok: true };
   } catch { return { ok: false, status: 502, msg: 'Não foi possível falar com o banco' }; }
 };
+
+// "Liberação de administrador": depois de conferir a senha UMA vez, o servidor entrega um selo que vale 10 minutos.
+// O selo é assinado (HMAC) e amarrado ao usuário; sem ele (ou sem a senha) as rotas sensíveis recusam.
+// Segredo: ADMIN_SECRET (recomendado). Se faltar, usa a chave do Supabase, que só existe no servidor.
+const crypto = require('crypto');
+const segredo = () => process.env.ADMIN_SECRET || process.env.SUPABASE_PUBLISHABLE_KEY || '';
+const subDe = tok => { try { return JSON.parse(Buffer.from(String(tok).split('.')[1], 'base64url').toString()).sub || ''; } catch { return ''; } };
+const DURACAO = 10 * 60 * 1000;
+exports.LIBERACAO_MS = DURACAO;
+exports.emitirLiberacao = tok => {
+  const exp = Date.now() + DURACAO, mac = crypto.createHmac('sha256', segredo()).update(`${subDe(tok)}.${exp}`).digest('base64url');
+  return `${exp}.${mac}`;
+};
+exports.conferirLiberacao = (tok, lib) => {
+  if (typeof lib !== 'string' || !segredo()) return false;
+  const [exp, mac] = lib.split('.'), sub = subDe(tok);
+  if (!exp || !mac || !sub || !(Number(exp) > Date.now()) || Number(exp) > Date.now() + DURACAO + 5000) return false;
+  const esperado = crypto.createHmac('sha256', segredo()).update(`${sub}.${exp}`).digest();
+  let recebido; try { recebido = Buffer.from(mac, 'base64url'); } catch { return false; }
+  return recebido.length === esperado.length && crypto.timingSafeEqual(recebido, esperado);
+};
+

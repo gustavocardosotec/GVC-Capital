@@ -1,4 +1,4 @@
-/* GVC Capital v1.5 · mobile first · tudo arredondado · só anima transform/opacity (GPU) */
+/* GVC Capital v1.6 · mobile first · tudo arredondado · só anima transform/opacity (GPU) */
 :root{--bg:#0a1325;--bg2:#101c33;--card:#15233f;--card2:#1c2e50;--tx:#f4f7ff;--mut:#93a1bd;--line:#ffffff14;
 --y:#fbb726;--o:#f4511e;--g:#2ecc8f;--r:#ff5d6c;--b:#5aa9ff;--rad:28px;--r2:20px;--nav:68px;--sh:0 8px 24px #0004;
 --ease:cubic-bezier(.2,.8,.2,1);--sp:#101c33;
@@ -243,3 +243,10 @@ button.av{border:0;padding:0;color:inherit}
 /* v1.5 · banco de dados */
 .card.adm{border-color:#fbb72666}
 .card.adm h2{color:var(--y)}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-top:1px solid rgba(128,128,128,.18)}
+.kv small{text-align:right}
+details .kv:first-of-type{margin-top:6px}
+.adm-row{display:flex;align-items:center;gap:8px;padding:11px 0;border-top:1px solid rgba(128,128,128,.18)}
+.adm-row .btn.sm{flex:none;min-width:44px}
+.mini{height:6px;border-radius:9px;background:rgba(128,128,128,.2);overflow:hidden;margin-top:5px}
+.mini i{display:block;height:100%;border-radius:9px;background:var(--y)}

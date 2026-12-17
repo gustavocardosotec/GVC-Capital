@@ -13,9 +13,9 @@ const FREQ = { mensal: 'por mês', semanal: 'por semana', unica: 'uma vez' };
 const BANCOS = ['💜 Nubank', '🧡 Inter', '🟠 Itaú', '🔴 Bradesco', '💙 Caixa', '💛 Banco do Brasil', '🟢 PicPay', '⚫ C6'];
 const RENDAS = ['🏭 SENAI', '🎓 Pé de meia', '💼 Salário', '💻 Freela', '🎁 Mesada'];
 const FIXOS = ['💡 Luz', '💧 Água', '🌐 Internet', '📱 Celular', '🏠 Aluguel', '🔥 Gás', '📺 Streaming', '🎓 Mensalidade'];
-const ROTAS = [['home', '🏠', 'Início'], ['extrato', '🧾', 'Extrato'], ['contas', '🏦', 'Contas'], ['rendas', '💰', 'Rendas'], ['caixinhas', '🎯', 'Caixinhas'], ['dividas', '💳', 'Dívidas'], ['fixos', '📌', 'Gastos fixos'], ['relatorios', '📊', 'Relatórios'], ['ajustes', '⚙️', 'Ajustes']];
-const MAIS = [['rendas', '💰', 'Rendas'], ['caixinhas', '🎯', 'Caixinhas'], ['dividas', '💳', 'Dívidas'], ['fixos', '📌', 'Gastos fixos'], ['relatorios', '📊', 'Relatórios'], ['painel', '📱', 'Painel (resumo)'], ['conta', '👤', 'Minha conta'], ['ajustes', '⚙️', 'Ajustes do app']];
-const SUB = ['mais', 'banco', ...MAIS.map(m => m[0])];
+const ROTAS = [['home', '🏠', 'Início'], ['extrato', '🧾', 'Extrato'], ['contas', '🏦', 'Contas'], ['rendas', '💰', 'Rendas'], ['caixinhas', '🎯', 'Caixinhas'], ['dividas', '💳', 'Dívidas'], ['fixos', '📌', 'Gastos fixos'], ['relatorios', '📊', 'Relatórios'], ['backup', '💾', 'Backup'], ['ajustes', '⚙️', 'Ajustes']];
+const MAIS = [['rendas', '💰', 'Rendas'], ['caixinhas', '🎯', 'Caixinhas'], ['dividas', '💳', 'Dívidas'], ['fixos', '📌', 'Gastos fixos'], ['relatorios', '📊', 'Relatórios'], ['backup', '💾', 'Backup'], ['painel', '📱', 'Painel (resumo)'], ['conta', '👤', 'Minha conta'], ['ajustes', '⚙️', 'Ajustes do app']];
+const SUB = ['mais', 'admin', ...MAIS.map(m => m[0])];
 const desktop = () => matchMedia('(min-width:900px)').matches;
 
 /* ---------- dados ---------- */
@@ -228,7 +228,7 @@ V.conta = () => `${topo('Minha conta', 'Perfil, senha e acesso', 1)}<div class="
    ${campo('Senha atual', '<input type="password" name="atual" autocomplete="current-password" required>')}
    ${campo('Nova senha (mín. 8 caracteres)', '<input type="password" name="nova" autocomplete="new-password" minlength="8" required>')}
    ${campo('Repita a nova senha', '<input type="password" name="nova2" autocomplete="new-password" minlength="8" required>')}<button class="btn">Alterar senha</button></form>
-  <details class="zona c6"><summary>Opções avançadas <i>⌄</i></summary><div class="grid"><p class="hint">Backup, restauração e apagar dados ficam na área de banco de dados.</p><a class="btn" href="#/banco">🗄️ Banco de dados</a></div></details>
+  <details class="zona c6"><summary>Opções avançadas <i>⌄</i></summary><div class="grid"><p class="hint">Backup, subir arquivo de backup e apagar dados agora ficam na aba <b>Backup</b>, no menu.</p><a class="btn" href="#/backup">💾 Abrir Backup</a></div></details>
   </div></div>`;
 
 const btnInstalar = () => { const i = instalado(); return `<button class="btn ${i ? 'ok' : 'sec'}" data-a="instalar">${i ? '✅ App instalado · toque para instalar de novo' : '📲 Instalar o app'}</button>`; };
@@ -262,7 +262,7 @@ V.painel = () => {
   <div class="card pn-card pn-ult"><b class="num">🧾 Últimos lançamentos</b>${ult.length ? ult.map(l => `<div class="row"><span class="ic sm">${em(l)}</span><span class="sp"><div class="t" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.descricao || l.categoria || 'Lançamento')}</div></span><b class="num ${l.tipo === 'renda' ? 'pos' : l.tipo === 'gasto' ? 'neg' : ''}">${sg(l)} ${brl(l.valor)}</b></div>`).join('') : '<small class="mut">Nada lançado ainda.</small>'}</div>
   <a class="btn" href="#/home">🧭 Abrir o app completo</a></div>`;
 };
-V.mais = () => `${topo('Mais', 'Tudo do GVC Capital', '#/home')}<div class="mais">${MAIS.map(r => `<a class="card" href="#/${r[0]}"><span class="ic">${r[1]}</span><b>${r[2]}</b></a>`).join('')}</div>`;
+V.mais = () => `${topo('Mais', 'Tudo do GVC Capital', '#/home')}<div class="mais">${[...MAIS, ...(S.admin ? [['admin', '🛡️', 'Admin']] : [])].map(r => `<a class="card" href="#/${r[0]}"><span class="ic">${r[1]}</span><b>${r[2]}</b></a>`).join('')}</div>`;
 
 /* ---------- formulários ---------- */
 const logoCampo = (foto, fb, modo = 'logo') => `<div class="pic"><span class="av" id="prev" data-fb="${esc(fb)}">${img(foto, esc(fb))}</span><div class="grid" style="gap:8px"><span class="btn sm sec filebtn">🖼️ ${modo === 'perfil' ? 'Escolher foto' : 'Escolher logo'}<input type="file" accept="image/*" data-foto="${modo}" aria-label="Escolher imagem"></span><button type="button" class="btn sm sec ${foto ? '' : 'hide'}" data-a="rmfoto" id="rmf">Remover</button></div><input type="hidden" name="foto" value="${foto ? esc(foto) : ''}"></div>`;
@@ -569,7 +569,7 @@ const A = {
   }
 };
 const MUT = new Set(['novo', 'editL', 'novaConta', 'editConta', 'novaRenda', 'editRenda', 'novaCaixa', 'editCaixa', 'novaDivida', 'editDivida', 'novoFixo', 'editFixo', 'novoTeste', 'editTeste', 'receber', 'guardar', 'resgatar', 'dividir', 'pagarFixo', 'pagarDivida', 'estornar', 'del', 'cancelarTeste', 'importar', 'conferir', 'fechar', 'reabrir', 'wipe']);
-const BK = criarBanco({ S, $, esc, toast, popup, aviso, confirmar, hoje, dataBR, addMes, view, rota: () => rota(), carregar, falha, topo, campo, baixar, VERSAO });
+const BK = criarBanco({ S, $, esc, toast, popup, aviso, confirmar, hoje, dataBR, mesLabel, addMes, view, rota: () => rota(), carregar, falha, topo, campo, baixar, VERSAO });
 Object.assign(V, BK.V); Object.assign(A, BK.A); BK.MUT.forEach(k => MUT.add(k));
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return;
@@ -691,7 +691,7 @@ document.addEventListener('change', async e => {
 const rota = () => (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
 function shell() {
   const nav = (r, e, t) => `<a href="#/${r}" data-r="${r}"><i>${e}</i>${t}</a>`;
-  $('#app').innerHTML = `<aside class="side"><div class="brand"><img alt="" width="58" height="58"><span class="bt"><b>GVC</b><i>CAPITAL</i><small>Finanças particulares</small></span></div>${ROTAS.map(r => `<a href="#/${r[0]}" data-r="${r[0]}"><span>${r[1]}</span>${r[2]}</a>`).join('')}<button class="btn" data-a="novo" data-t="gasto">＋ Novo lançamento</button><button class="eu" data-a="gaveta" aria-label="Minha conta"></button></aside>
+  $('#app').innerHTML = `<aside class="side"><div class="brand"><img alt="" width="58" height="58"><span class="bt"><b>GVC</b><i>CAPITAL</i><small>Finanças particulares</small></span></div>${ROTAS.map(r => `<a href="#/${r[0]}" data-r="${r[0]}"><span>${r[1]}</span>${r[2]}</a>`).join('')}<a href="#/admin" data-r="admin" style="display:none"><span>🛡️</span>Admin</a><button class="btn" data-a="novo" data-t="gasto">＋ Novo lançamento</button><button class="eu" data-a="gaveta" aria-label="Minha conta"></button></aside>
   <main><div id="view"></div></main>
   <nav class="nav" aria-label="Principal">${nav('home', '🏠', 'Início')}${nav('extrato', '🧾', 'Extrato')}<button class="fab" data-a="novo" data-t="gasto" aria-label="Novo lançamento">+</button>${nav('contas', '🏦', 'Contas')}${nav('mais', '✨', 'Mais')}</nav>`;
 }
@@ -700,7 +700,8 @@ function pintaShell(r) {
   eu.innerHTML = `<span class="av">${img(S.cfg.foto, '😎')}</span><span class="sp"><b>${esc(primeiro(S.cfg.nome))}</b><small class="mut" style="display:block">Minha conta</small></span>`;
   $('.side .brand img').src = S.cfg.tema === 'claro' ? '/assets/icone-transparente.png' : '/assets/icone-casa-branca.png';
   document.querySelectorAll('[data-r]').forEach(a => a.classList.toggle('on', a.dataset.r === r || (a.dataset.r === 'mais' && SUB.includes(r)) || (a.dataset.r === 'ajustes' && r === 'ajustes')));
-  eu.classList.toggle('on', r === 'conta' || r === 'banco');
+  eu.classList.toggle('on', r === 'conta');
+  BK.mostrarAdmin();
 }
 function view(anim) {
   const v = $('#view'); if (!v) return;
