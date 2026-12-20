@@ -56,19 +56,16 @@ Instagram: [@gvc.dev](https://www.instagram.com/gvc.dev/)
 
 Sintaxe feita por: [**Claude**](https://www.anthropic.com/claude) (Anthropic) e [**CODEX**](https://openai.com/codex/) (OpenIA).
 
-## Versão 1.10
-
-Antes de usar, faça um backup e execute `LOCAL/sql/v1.10.sql` no editor SQL do Supabase. Publique a pasta `BUILD` e atualize o aplicativo antes de voltar a lançar pagamentos. A migração acrescenta campos e atualiza a contagem de parcelas vinculadas.
-
-O CDI automático usa a [série 12 do Banco Central](https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json) e a conversão diária em base de 252 dias úteis descrita pela [B3](https://www.b3.com.br/pt_br/produtos-e-servicos/negociacao/juros/programa-de-treinamento-di/02-taxas-de-juros.htm). O valor estimado é bruto. O crédito real só entra no extrato após a conferência com o saldo do banco. Feriados e condições de cada produto podem alterar a previsão.
-
-Os logos bancários foram fornecidos pelo autor. Os demais ícones vêm do [Simple Icons](https://github.com/simple-icons/simple-icons) e do Wikimedia Commons, nas páginas de [Disney+](https://commons.wikimedia.org/wiki/File:Disney%2B_logo.svg), [Globoplay](https://commons.wikimedia.org/wiki/File:Globoplay_icon.svg), [Prime Video](https://commons.wikimedia.org/wiki/File:Amazon_Prime_Video_logo.svg), [Pluto TV](https://commons.wikimedia.org/wiki/File:Pluto_TV_logo_2020.svg) e [Hulu](https://commons.wikimedia.org/wiki/File:Hulu_Logo.svg). As marcas pertencem aos seus titulares.
-
-Testes dos cálculos locais em `BUILD` com `npm test`.
-
 ## ⚖️ Direitos
 
 Criação, conteúdo, logo e marca: Gustavo Vicente Cardoso.
 © 2027 Gustavo Vicente Cardoso, GVC Capital · Todos os direitos reservados.
 
+## Informações Importantes
+
+O CDI automático usa a [série 12 do Banco Central](https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json) e a conversão diária em base de 252 dias úteis descrita pela [B3](https://www.b3.com.br/pt_br/produtos-e-servicos/negociacao/juros/programa-de-treinamento-di/02-taxas-de-juros.htm). O valor estimado é bruto. O crédito real só entra no extrato após a conferência com o saldo do banco. Feriados e condições de cada produto podem alterar a previsão.
+
+Os logos bancários foram fornecidos pelo autor. Os demais ícones vêm do [Simple Icons](https://github.com/simple-icons/simple-icons) e do Wikimedia Commons, nas páginas de [Disney+](https://commons.wikimedia.org/wiki/File:Disney%2B_logo.svg), [Globoplay](https://commons.wikimedia.org/wiki/File:Globoplay_icon.svg), [Prime Video](https://commons.wikimedia.org/wiki/File:Amazon_Prime_Video_logo.svg), [Pluto TV](https://commons.wikimedia.org/wiki/File:Pluto_TV_logo_2020.svg) e [Hulu](https://commons.wikimedia.org/wiki/File:Hulu_Logo.svg). As marcas pertencem aos seus titulares.
+
 ⚠️ Este repositório é público apenas para visualização. Não é permitido copiar, modificar, redistribuir ou usar o código, as imagens, a logo ou o nome da marca, no todo ou em parte, sem autorização por escrito do autor.
+
