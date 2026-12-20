@@ -3,10 +3,11 @@ import { $, esc, brl, num, pct, hoje, mesLabel, mesCurto, addMes, addMesData, da
 import { projetar, mesesAteMeta, parseCsv, lerExtrato, regrasDeTexto, regrasParaTexto, categoriaPorRegra, gerarIcs, montarBackup, verificarBackup } from './calc.js';
 import { gerarXlsx } from './planilha.js';
 import { criarBanco } from './banco.js';
+import { criarAnexos } from './anexos.js';
 
 const { versao: VERSAO, site: SITE, notas: NOTAS, titulo: TITULO, descricao: DESC } = window.GVC; // fonte única: version.json
 const DEF = { nome: 'Gustavo', foto: null, meta_mensal: 0, tema: 'escuro', valor_hora: null, fechado_ate: null, regras: [] };
-const S = { pronto: false, cfg: { ...DEF }, rendas: [], contas: [], caixinhas: [], lanc: [], dividas: [], fixos: [], testes: [], est: new Set(), ro: false, mes: hoje().slice(0, 7), filtro: 'tudo', fTipo: 'tudo' };
+const S = { pronto: false, cfg: { ...DEF }, rendas: [], contas: [], caixinhas: [], lanc: [], dividas: [], fixos: [], testes: [], anexos: [], est: new Set(), ro: false, mes: hoje().slice(0, 7), filtro: 'tudo', fTipo: 'tudo' };
 const TIPOS = { conta: ['🏦', 'Conta bancária'], investimento: ['📈', 'Investimento'], renda_fixa: ['🏛️', 'Renda fixa'], bolsa: ['📊', 'Bolsa de valores'], cripto: ['🪙', 'Criptomoedas'], fundo: ['🧺', 'Fundo'], poupanca: ['🐷', 'Poupança'], cofrinho: ['🐖', 'Cofrinho'], carteira: ['👛', 'Dinheiro na carteira'], outro: ['📦', 'Outro'] };
 const DTIPOS = { parcelado: ['🛍️', 'Compra parcelada'], pagar_depois: ['⏳', 'Pagar depois'], conta: ['📄', 'Conta a pagar'], emprestimo: ['🤝', 'Empréstimo'], outro: ['📦', 'Outra dívida'] };
 const FREQ = { mensal: 'por mês', semanal: 'por semana', unica: 'uma vez' };
@@ -38,6 +39,7 @@ const cdiTxt = x => (Number(x.cdi_pct) > 0 && Number(x.cdi_taxa) > 0) ? `${pct(x
 const porCat = m => { const o = {}; doMesCalc(m).forEach(l => { const k = l.categoria || 'Outros'; if (l.tipo === 'gasto' && !l.estorno_de) o[k] = (o[k] || 0) + Number(l.valor); else if (l.tipo === 'renda' && l.estorno_de) o[k] = (o[k] || 0) - Number(l.valor); }); return Object.entries(o).filter(e => e[1] > 0.005).sort((a, b) => b[1] - a[1]); };
 const emojiCat = k => CATS[k] || '🏷️';
 const byId = (arr, id) => arr.find(x => x.id === id);
+const AX = criarAnexos({ S, db, esc, toast, popup, confirmar, uid, dataBR, atualizar: () => view() }); // comprovantes (v1.7)
 const mensalDe = r => (!r.ativa ? 0 : r.frequencia === 'mensal' ? Number(r.valor) : r.frequencia === 'semanal' ? Number(r.valor) * 4.345 : 0);
 const primeiro = n => (!n || n === 'GVC Capital' ? 'Gustavo' : String(n).split(' ')[0]);
 const saud = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
@@ -61,9 +63,9 @@ function aPagar() {
 
 async function carregar() {
   const d = await db('all');
-  Object.assign(S, { pronto: true, cfg: { ...DEF, ...(d.config || {}) }, rendas: d.rendas, contas: d.contas, caixinhas: d.caixinhas, lanc: d.lancamentos, dividas: d.dividas || [], fixos: d.fixos || [], testes: d.testes || [] });
+  Object.assign(S, { pronto: true, cfg: { ...DEF, ...(d.config || {}) }, rendas: d.rendas, contas: d.contas, caixinhas: d.caixinhas, lanc: d.lancamentos, dividas: d.dividas || [], fixos: d.fixos || [], testes: d.testes || [], anexos: d.anexos || [] });
   indexa();
-  try { arm().setItem('gvc.cache', JSON.stringify({ cfg: S.cfg, rendas: S.rendas, contas: S.contas, caixinhas: S.caixinhas, lanc: S.lanc, dividas: S.dividas, fixos: S.fixos, testes: S.testes })); } catch { /* cheio */ }
+  try { arm().setItem('gvc.cache', JSON.stringify({ cfg: S.cfg, rendas: S.rendas, contas: S.contas, caixinhas: S.caixinhas, lanc: S.lanc, dividas: S.dividas, fixos: S.fixos, testes: S.testes, anexos: S.anexos })); } catch { /* cheio */ }
   tema();
 }
 function tema() {
@@ -96,7 +98,7 @@ const itemL = l => {
   const sinal = est ? '↩' : { renda: '+', gasto: '−', aporte: '→', resgate: '←' }[l.tipo];
   const cor = est ? 'mut' : l.tipo === 'renda' ? 'pos' : l.tipo === 'gasto' ? 'neg' : 'mut';
   const noite = l.tipo === 'gasto' && !est && livre(l) && madrugada(l);
-  const sub = [(l.tipo === 'aporte' || l.tipo === 'resgate') ? (cx ? cx.nome : 'Caixinha') : l.categoria, c ? c.nome : '', estd ? 'estornado' : '', noite ? '🌙 de madrugada' : ''].filter(Boolean).join(' · ');
+  const sub = [(l.tipo === 'aporte' || l.tipo === 'resgate') ? (cx ? cx.nome : 'Caixinha') : l.categoria, c ? c.nome : '', estd ? 'estornado' : '', noite ? '🌙 de madrugada' : '', AX.conta('lancamento', l.id) ? `📎 ${AX.conta('lancamento', l.id)}` : ''].filter(Boolean).join(' · ');
   return `<button class="li" ${estd ? 'style="opacity:.55"' : ''} data-a="editL" data-id="${l.id}"><span class="ic">${e}</span><span class="sp"><div class="t">${esc(l.descricao || l.categoria || 'Lançamento')}</div><div class="d">${esc(sub)}</div></span><span class="val ${cor}">${sinal} ${brl(l.valor)}</span></button>`;
 };
 const itemP = a => `<button class="li" data-a="${a.k === 'fixo' ? 'pagarFixo' : 'pagarDivida'}" data-id="${a.id}"><span class="ic">${img(a.foto, esc(a.emoji))}</span><span class="sp"><div class="t">${esc(a.nome)}</div><div class="d">${a.quando ? (a.atrasado ? '⚠️ Atrasado desde ' : 'Vence ') + dataBR(a.quando).slice(0, 5) : 'Sem dia definido'}</div></span><span class="val">${brl(a.valor)}</span></button>`;
@@ -148,7 +150,7 @@ V.contas = () => {
 V.rendas = () => {
   const m = sum(S.rendas, mensalDe);
   return `${topo('Rendas', `Previsão de ${brl(m)} por mês`, 1)}<div class="lista2">
-  ${S.rendas.map(r => `<div class="card item"><button class="li" data-a="editRenda" data-id="${r.id}">${ic(r, '💼')}<span class="sp"><div class="t">${esc(r.nome)}${r.ativa ? '' : ' (pausada)'}</div><div class="d">${brl(r.valor)} ${FREQ[r.frequencia]}${r.dia ? ` · dia ${r.dia}` : ''}</div></span></button><div class="acoes"><button class="btn sm sec" data-a="receber" data-id="${r.id}">✅ Recebi agora</button></div></div>`).join('')}</div>
+  ${S.rendas.map(r => `<div class="card item"><button class="li" data-a="editRenda" data-id="${r.id}">${ic(r, '💼')}<span class="sp"><div class="t">${esc(r.nome)}${r.ativa ? '' : ' (pausada)'}</div><div class="d">${brl(r.valor)} ${FREQ[r.frequencia]}${r.dia ? ` · dia ${r.dia}` : ''}${AX.conta('renda', r.id) ? ` · 📎 ${AX.conta('renda', r.id)}` : ''}</div></span></button><div class="acoes"><button class="btn sm sec" data-a="receber" data-id="${r.id}">✅ Recebi agora</button></div></div>`).join('')}</div>
   ${S.rendas.length ? '' : `<div class="card">${vazio('💰', 'Cadastre SENAI, Pé de meia, salário…')}</div>`}${addBtn('novaRenda', 'Nova renda')}`;
 };
 
@@ -283,8 +285,9 @@ function abrirL(tipo, l, pre = {}) {
   <div data-t="aporte">${campo('Caixinha', sel('caixinha_id', S.caixinhas, v.caixinha_id, '— escolha —'))}</div>
   ${campo('Conta / investimento', sel('conta_id', S.contas, v.conta_id, '— sem conta —'))}
   ${campo('Data', `<input type="date" name="data" value="${v.data || hoje()}" required>`)}
+  ${AX.caixa('lancamento', l ? l.id : '')}
   <button class="btn">Salvar</button>${l ? btnDel('lancamentos', l, l.descricao || 'lançamento') : ''}</form>`);
-  ajustaTipo(w.querySelector('form'));
+  ajustaTipo(w.querySelector('form')); AX.abriu(w);
 }
 const ajustaTipo = f => { const t = f.elements.tipo.value; f.querySelectorAll('[data-t]').forEach(e => e.classList.toggle('hide', e.dataset.t !== t)); horas(f); };
 function horas(f) { const h = Number(S.cfg.valor_hora), el = f.querySelector('#horas'); if (!el) return; const v = num(f.elements.valor.value); if (h > 0 && v > 0 && f.elements.tipo.value === 'gasto') { const x = v / h; el.textContent = `⏱️ Isso custa ${x < 1 ? Math.round(x * 60) + ' min' : x.toFixed(1).replace('.', ',') + ' h'} do seu trabalho`; el.classList.remove('hide'); } else el.classList.add('hide'); }
@@ -302,7 +305,9 @@ function abrirRenda(r) {
   <div class="row2">${campo('Valor (R$)', `<input name="valor" inputmode="decimal" required value="${r ? String(r.valor).replace('.', ',') : ''}">`)}${campo('Emoji', `<input name="emoji" maxlength="4" value="${esc(r ? r.emoji || '💼' : '💼')}">`)}</div>
   <div class="row2">${campo('Frequência', `<select name="frequencia">${Object.entries(FREQ).map(([k, t]) => `<option value="${k}" ${r && r.frequencia === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}${campo('Dia do recebimento', `<input name="dia" type="number" min="1" max="31" value="${r && r.dia ? r.dia : ''}">`)}</div>
   <label class="chk"><input type="checkbox" name="ativa" ${!r || r.ativa ? 'checked' : ''}> Renda ativa</label>
+  ${AX.caixa('renda', r ? r.id : '')}
   <button class="btn">Salvar</button>${btnDel('rendas', r, r && r.nome)}</form>`);
+  AX.abriu($('#sheet'));
 }
 function abrirCaixa(c) {
   sheet(c ? 'Editar caixinha' : 'Nova caixinha', `<form data-f="caixa" data-id="${c ? c.id : ''}">${logoCampo(c && c.foto, c ? c.emoji || '🎯' : '🎯')}
@@ -336,9 +341,11 @@ function verL(l) {
   sheet('Lançamento', `<form data-f="lancEdit" data-id="${l.id}"><div class="box"><div class="row"><span class="sp mut">${nome}${est ? ' (estorno)' : ''} · ${dataBR(l.data)}</span><b class="num">${brl(l.valor)}</b></div></div>
   ${campo('Descrição', `<input name="descricao" maxlength="80" value="${esc(l.descricao || '')}">`)}
   ${l.tipo === 'gasto' && !est ? campo('Categoria', `<input name="categoria" maxlength="40" value="${esc(l.categoria || '')}">`) + chips(Object.keys(CATS).map(k => `${CATS[k]} ${k}`), 'cat') : ''}
+  ${AX.caixa('lancamento', l.id)}
   <button class="btn">Salvar</button>
   ${est ? '<p class="hint">↩️ Este lançamento é um estorno.</p>' : estd ? '<p class="hint">↩️ Este lançamento já foi estornado.</p>' : `<button type="button" class="btn perigo" data-a="estornar" data-id="${l.id}">↩️ Estornar</button>`}
   <p class="hint">Lançamentos não são apagados nem têm o valor mudado: o estorno cria um lançamento contrário ligado a este, e o histórico fica completo.</p></form>`);
+  AX.abriu($('#sheet'));
 }
 function abrirTeste(t) {
   sheet(t ? 'Editar teste grátis' : 'Novo teste grátis', `<form data-f="teste" data-id="${t ? t.id : ''}">${logoCampo(t && t.foto, t ? t.emoji || '🎁' : '🎁')}
@@ -436,12 +443,13 @@ async function exportXlsx(p = S.mes) {
 
 /* ---------- ações (cliques) ---------- */
 const gravarCfg = (d, senha) => db('upsert', 'config', { data: d, senha });
-async function item(btn, tabela, f, dados, msg) {
+async function item(btn, tabela, f, dados, msg, depois) {
   const nid = (f.dataset.nid ||= uid()); // o mesmo id em reenvios: clique duplo não duplica
-  await salvar(btn, () => (f.dataset.id ? db('update', tabela, { id: f.dataset.id, data: dados }) : db('insert', tabela, { data: { ...dados, id: nid } })), msg);
+  await salvar(btn, async () => { await (f.dataset.id ? db('update', tabela, { id: f.dataset.id, data: dados }) : db('insert', tabela, { data: { ...dados, id: nid } })); if (depois) await depois(f.dataset.id || nid); }, msg);
 }
 const A = {
   close: () => closeSheet(),
+  anxVer: el => AX.ver(el.dataset.id), anxDel: el => AX.apagar(el), anxRm: el => AX.tirar(el.dataset.id),
   eye: el => { const i = el.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; el.textContent = i.type === 'password' ? '👁️' : '🙈'; },
   tema: async el => { const t = el.dataset.v || (S.cfg.tema === 'claro' ? 'escuro' : 'claro'); S.cfg.tema = t; tema(); view(); try { await gravarCfg({ tema: t }); } catch (e) { falha(e); } },
   mes: el => { S.mes = addMes(S.mes, +el.dataset.d); view(); },
@@ -568,7 +576,7 @@ const A = {
     try { await db('wipe', undefined, { senha: v.s }); BK.registrar('apagar_minha'); await carregar(); view(); await aviso('✅', 'Dados apagados', 'Sua conta continua ativa, só que vazia.'); } catch (e) { falha(e); }
   }
 };
-const MUT = new Set(['novo', 'editL', 'novaConta', 'editConta', 'novaRenda', 'editRenda', 'novaCaixa', 'editCaixa', 'novaDivida', 'editDivida', 'novoFixo', 'editFixo', 'novoTeste', 'editTeste', 'receber', 'guardar', 'resgatar', 'dividir', 'pagarFixo', 'pagarDivida', 'estornar', 'del', 'cancelarTeste', 'importar', 'conferir', 'fechar', 'reabrir', 'wipe']);
+const MUT = new Set(['novo', 'editL', 'novaConta', 'editConta', 'novaRenda', 'editRenda', 'novaCaixa', 'editCaixa', 'novaDivida', 'editDivida', 'novoFixo', 'editFixo', 'novoTeste', 'editTeste', 'receber', 'guardar', 'resgatar', 'dividir', 'pagarFixo', 'pagarDivida', 'estornar', 'del', 'cancelarTeste', 'anxRm', 'anxDel', 'importar', 'conferir', 'fechar', 'reabrir', 'wipe']);
 const BK = criarBanco({ S, $, esc, toast, popup, aviso, confirmar, hoje, dataBR, mesLabel, addMes, view, rota: () => rota(), carregar, falha, topo, campo, baixar, VERSAO });
 Object.assign(V, BK.V); Object.assign(A, BK.A); BK.MUT.forEach(k => MUT.add(k));
 document.addEventListener('click', async e => {
@@ -599,6 +607,7 @@ const F = {
     const mesAtual = hoje().slice(0, 7), lim = Number(S.cfg.meta_mensal), conta = tipo === 'gasto' && !fx && !dv && dados.data.slice(0, 7) === mesAtual, antes = gastoLivre(mesAtual);
     await salvar(btn, async () => {
       await db('insert', 'lancamentos', { data: dados });
+      await AX.subir({ lancamento_id: dados.id }, f); // comprovantes (v1.7)
       const d = dv && byId(S.dividas, dv); if (d) await db('update', 'dividas', { id: d.id, data: { pagas: Math.min(d.parcelas, d.pagas + 1) } });
     }, 'Salvo ✅');
     if (conta && lim > 0 && S.lanc.some(l => l.id === dados.id)) {
@@ -607,7 +616,8 @@ const F = {
       else if (antes < lim * .8 && depois >= lim * .8) toast('Atenção: já são 80% do limite de gasto livre 🟡');
     }
   },
-  async lancEdit(f, b) { const fd = new FormData(f), d = { descricao: (fd.get('descricao') || '').trim() || null }; if (f.elements.categoria) d.categoria = (fd.get('categoria') || '').trim() || 'Outros'; await salvar(b, () => db('update', 'lancamentos', { id: f.dataset.id, data: d }), 'Salvo ✅'); },
+  async lancEdit(f, b) { const fd = new FormData(f), d = { descricao: (fd.get('descricao') || '').trim() || null }; if (f.elements.categoria) d.categoria = (fd.get('categoria') || '').trim() || 'Outros'; const l0 = byId(S.lanc, f.dataset.id) || {}, mudou = (l0.descricao || null) !== d.descricao || (d.categoria !== undefined && (l0.categoria || 'Outros') !== d.categoria);
+    await salvar(b, async () => { if (mudou) await db('update', 'lancamentos', { id: f.dataset.id, data: d }); await AX.subir({ lancamento_id: f.dataset.id }, f); }, 'Salvo ✅'); },
   async resgate(f, b) {
     const c = byId(S.caixinhas, f.dataset.id), fd = new FormData(f), valor = num(fd.get('valor')), motivo = (fd.get('motivo') || '').trim();
     if (valor <= 0 || valor > Number(c.guardado)) return toast('Valor inválido para esta caixinha', true);
@@ -634,7 +644,7 @@ const F = {
   proj() {}, sim() {},
   teste: (f, b) => { const fd = new FormData(f); return item(b, 'testes', f, { nome: fd.get('nome').trim(), emoji: fd.get('emoji') || '🎁', inicio: fd.get('inicio') || null, fim: fd.get('fim'), valor: num(fd.get('valor')), obs: (fd.get('obs') || '').trim() || null, cancelado: !!fd.get('cancelado'), foto: fotoVal(fd) }, 'Teste salvo ✅'); },
   conta: (f, b) => { const fd = new FormData(f); return item(b, 'contas', f, { nome: fd.get('nome').trim(), tipo: fd.get('tipo'), emoji: fd.get('emoji') || '🏦', saldo: num(fd.get('saldo')), foto: fotoVal(fd), ...lerCdi(fd) }, 'Conta salva ✅'); },
-  renda: (f, b) => { const fd = new FormData(f); return item(b, 'rendas', f, { nome: fd.get('nome').trim(), valor: num(fd.get('valor')), emoji: fd.get('emoji') || '💼', frequencia: fd.get('frequencia'), dia: fd.get('dia') ? +fd.get('dia') : null, ativa: !!fd.get('ativa'), foto: fotoVal(fd) }, 'Renda salva ✅'); },
+  renda: (f, b) => { const fd = new FormData(f); return item(b, 'rendas', f, { nome: fd.get('nome').trim(), valor: num(fd.get('valor')), emoji: fd.get('emoji') || '💼', frequencia: fd.get('frequencia'), dia: fd.get('dia') ? +fd.get('dia') : null, ativa: !!fd.get('ativa'), foto: fotoVal(fd) }, 'Renda salva ✅', id => AX.subir({ renda_id: id }, f)); },
   caixa: (f, b) => { const fd = new FormData(f); return item(b, 'caixinhas', f, { nome: fd.get('nome').trim(), pct: Math.min(100, num(fd.get('pct'))), emoji: fd.get('emoji') || '🎯', meta: num(fd.get('meta')), guardado: num(fd.get('guardado')), prazo: fd.get('prazo') || null, intocavel: !!fd.get('intocavel'), reserva: !!fd.get('reserva'), foto: fotoVal(fd), ...lerCdi(fd) }, 'Caixinha salva ✅'); },
   divida: (f, b) => {
     const fd = new FormData(f), total = num(fd.get('valor_total')), par = Math.max(1, Math.min(360, +fd.get('parcelas') || 1));
@@ -659,6 +669,7 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset && t.dataset.anx !== undefined) return AX.escolher(t);
   if (t.name === 'tipo' && t.closest('form[data-f=lanc]')) ajustaTipo(t.closest('form'));
   if (t.dataset && t.dataset.foto) {
     const f = t.closest('form'), p = f.querySelector('#prev'), antes = p.innerHTML, file = t.files[0]; if (!file) return;

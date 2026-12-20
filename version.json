@@ -1,12 +1,14 @@
 {
-  "versao": "1.6",
-  "titulo": "Aba Backup e mais controle interno",
-  "descricao": "Atualização de controle interno: mais segurança, mais controle e o backup agora fica a um toque.",
+  "versao": "1.7",
+  "titulo": "Comprovantes em tudo",
+  "descricao": "Agora você anexa notinha, comprovante ou extrato em gastos e rendas, e eles vão junto no backup.",
   "site": "gvc-capital.vercel.app",
   "notas": [
-    "💾 Nova aba Backup no menu: não precisa mais ir em Conta > Opções avançadas",
-    "🗓️ Backup de cada mês com um toque, e subir um arquivo de backup quando quiser",
-    "🔒 Mais segurança e mais controle por dentro do app",
-    "⚠️ Ações perigosas sempre pedem confirmação"
+    "📎 Anexe notinha, comprovante, extrato ou print em qualquer gasto, entrada ou guardado",
+    "💰 Também nas suas rendas (salário, SENAI, Pé de meia…): holerite, extrato, o que quiser",
+    "📝 Cada comprovante pode ter uma descrição",
+    "🗜️ Compressor na hora de subir: veja original e comprimida lado a lado e ajuste a barra até o limite do legível",
+    "🧾 No Extrato aparece só um cardzinho com 📎; toque para ver tudo, abrir a imagem e baixar",
+    "💾 Os comprovantes entram no backup e voltam na restauração"
   ]
 }

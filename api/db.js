@@ -3,9 +3,10 @@
 // Supabase garante que cada pessoa só enxerga e altera o que é dela.
 const { env, json, body, verificarSenha } = require('./_lib');
 
-const TABELAS = ['config', 'rendas', 'contas', 'caixinhas', 'lancamentos', 'dividas', 'fixos', 'testes'];
+const TABELAS = ['config', 'rendas', 'contas', 'caixinhas', 'lancamentos', 'dividas', 'fixos', 'testes', 'anexos'];
 // logos: só imagem em data URL, pequena
 const FOTO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const ANX_COLS = 'id,lancamento_id,renda_id,nome,mime,tamanho,nota,created_at'; // sem "dados": a imagem só vem quando abre
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 module.exports = async (req, res) => {
@@ -16,7 +17,7 @@ module.exports = async (req, res) => {
   if (!tok) return json(res, 401, { error: 'Não autenticado' });
 
   const { op, table, id, data, senha } = body(req);
-  if (JSON.stringify(data || {}).length > 400000) return json(res, 413, { error: 'Dados grandes demais' });
+  if (JSON.stringify(data || {}).length > (table === 'anexos' ? 600000 : 400000)) return json(res, 413, { error: 'Dados grandes demais' });
 
   let uid = null;
   try { uid = JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toString()).sub; } catch { /* RLS valida */ }
@@ -47,7 +48,7 @@ module.exports = async (req, res) => {
   try {
     if (op === 'all') {
       const opc = p => tudo(p).catch(() => []); // tabelas da v1.1: não derrubam o app se o SQL 005 ainda não rodou
-      const [cfg, rendas, contas, caixinhas, lancamentos, dividas, fixos, testes] = await Promise.all([
+      const [cfg, rendas, contas, caixinhas, lancamentos, dividas, fixos, testes, anexos] = await Promise.all([
         tudo('config?select=*'),
         tudo('rendas?select=*&order=created_at.asc'),
         tudo('contas?select=*&order=created_at.asc'),
@@ -55,9 +56,16 @@ module.exports = async (req, res) => {
         tudo('lancamentos?select=*&order=data.desc,created_at.desc'),
         opc('dividas?select=*&order=created_at.asc'),
         opc('fixos?select=*&order=created_at.asc'),
-        opc('testes?select=*&order=fim.asc')
+        opc('testes?select=*&order=fim.asc'),
+        opc('anexos?select=' + ANX_COLS + '&order=created_at.asc') // v1.7: só a lista, sem as imagens
       ]);
-      return json(res, 200, { config: cfg[0] || null, rendas, contas, caixinhas, lancamentos, dividas, fixos, testes });
+      return json(res, 200, { config: cfg[0] || null, rendas, contas, caixinhas, lancamentos, dividas, fixos, testes, anexos });
+    }
+    if (op === 'anexo') { // devolve a imagem de UM comprovante (o RLS garante que é do próprio usuário)
+      if (!UUID.test(String(id))) return json(res, 400, { error: 'Identificador inválido' });
+      const { j } = await rest(`anexos?select=dados,nome,mime&id=eq.${id}`);
+      if (!j || !j[0]) return json(res, 404, { error: 'Comprovante não encontrado' });
+      return json(res, 200, j[0]);
     }
     if (op === 'wipe') {
       const v = await verificarSenha(url, key, tok, senha);
@@ -73,13 +81,25 @@ module.exports = async (req, res) => {
     if (d.regras != null && (!Array.isArray(d.regras) || d.regras.length > 60 || d.regras.some(r => !r || typeof r.p !== 'string' || typeof r.c !== 'string' || r.p.length > 40 || r.c.length > 40))) return json(res, 400, { error: 'Regras inválidas' });
     // mexer no fechamento de mês exige a senha (é a "chave de pânico")
     if (table === 'config' && 'fechado_ate' in d) { const v = await verificarSenha(url, key, tok, senha); if (!v.ok) return json(res, v.status, { error: v.msg }); }
+    if (table === 'anexos') {
+      if (op === 'update') { const n = d.nota; for (const k of Object.keys(d)) delete d[k]; d.nota = n == null ? null : String(n).slice(0, 300); } // só a descrição muda
+      if (op === 'insert') {
+        const L = d.lancamento_id || null, R = d.renda_id || null;
+        if (!!L === !!R || (L && !UUID.test(String(L))) || (R && !UUID.test(String(R)))) return json(res, 400, { error: 'Comprovante sem item válido' });
+        if (typeof d.dados !== 'string' || d.dados.length > 480000 || !FOTO.test(d.dados)) return json(res, 400, { error: 'Imagem inválida ou grande demais' });
+        d.mime = d.dados.slice(5, d.dados.indexOf(';')); d.tamanho = d.dados.length;
+        d.nome = d.nome == null ? null : String(d.nome).slice(0, 120); d.nota = d.nota == null ? null : String(d.nota).slice(0, 300);
+        const { j: ja } = await rest(`anexos?select=id&${L ? 'lancamento_id=eq.' + L : 'renda_id=eq.' + R}&limit=12`);
+        if ((ja || []).length >= 10 && !(ja || []).some(x => x.id === nid)) return json(res, 400, { error: 'Máximo de 10 comprovantes por item' });
+      }
+    }
     if (d.foto != null && (typeof d.foto !== 'string' || d.foto.length > 150000 || !FOTO.test(d.foto))) return json(res, 400, { error: 'Imagem inválida ou grande demais' });
 
     if (op === 'insert') {
       // id gerado no aparelho = clique duplo/reenvio não duplica (a 2ª tentativa bate na chave e vira "ok")
       const idc = UUID.test(String(nid)) ? { id: nid } : {};
       try {
-        const { j } = await rest(table, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ...d, ...idc, user_id: uid }) });
+        const { j } = await rest(table + (table === 'anexos' ? '?select=' + ANX_COLS  : ''), { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ...d, ...idc, user_id: uid }) });
         return json(res, 200, j[0]);
       } catch (e) { if (idc.id && /duplicate key/i.test(e.message)) return json(res, 200, { id: idc.id, repetido: true }); throw e; }
     }
@@ -92,7 +112,7 @@ module.exports = async (req, res) => {
       if (!UUID.test(String(id))) return json(res, 400, { error: 'Identificador inválido' });
       const q = `${table}?id=eq.${id}`;
       if (op === 'delete') { await rest(q, { method: 'DELETE' }); return json(res, 200, { ok: true }); }
-      const { j } = await rest(q, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(d) });
+      const { j } = await rest(q + (table === 'anexos' ? '&select=' + ANX_COLS : ''), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(d) });
       return json(res, 200, j[0] || {});
     }
     return json(res, 400, { error: 'Operação inválida' });

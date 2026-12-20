@@ -4,7 +4,7 @@
 // Sensíveis: pedem a senha (valendo uma "liberação" de 10 min) ou, se destrutivas, a senha na hora.
 const { env, json, body, verificarSenha, emitirLiberacao, conferirLiberacao, LIBERACAO_MS } = require('./_lib');
 
-const TABELAS = ['config', 'rendas', 'contas', 'caixinhas', 'dividas', 'fixos', 'testes', 'lancamentos'];
+const TABELAS = ['config', 'rendas', 'contas', 'caixinhas', 'dividas', 'fixos', 'testes', 'lancamentos', 'anexos'];
 const EVENTOS = ['backup_minha', 'backup_tudo', 'importar_minha', 'importar_tudo', 'apagar_minha'];
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,7 +44,7 @@ module.exports = async (req, res) => {
   };
   // lê uma tabela em páginas até acabar ou chegar a ~3 MB
   const paginar = async (fn, extra, tabela, de, ate) => {
-    const lim = tabela === 'lancamentos' ? 500 : 25;   // as outras têm logos (pesadas)
+    const lim = tabela === 'lancamentos' ? 500 : tabela === 'anexos' ? 2 : 25;   // as outras têm logos; anexos são imagens (~0,5 MB cada)
     let off = Math.max(0, parseInt(b.off, 10) || 0), linhas = [], bytes = 0, fim = false;
     for (let k = 0; k < 60; k++) {
       const lote = (await rpc(fn, { ...extra, p_tabela: tabela, p_de: de, p_ate: ate, p_off: off, p_lim: lim })) || [];

@@ -3,11 +3,11 @@
 import { banco } from './api.js';
 import { montarBackup, verificarBackup } from './calc.js';
 
-const TAB = ['config', 'rendas', 'contas', 'caixinhas', 'dividas', 'fixos', 'testes', 'lancamentos'];
-const ROT = { config: 'perfil', rendas: 'rendas', contas: 'contas', caixinhas: 'caixinhas', dividas: 'dívidas', fixos: 'gastos fixos', testes: 'testes grátis', lancamentos: 'lançamentos' };
-const EMO = { config: '⚙️', rendas: '💰', contas: '🏦', caixinhas: '🎯', dividas: '💳', fixos: '📌', testes: '🎁', lancamentos: '🧾' };
+const TAB = ['config', 'rendas', 'contas', 'caixinhas', 'dividas', 'fixos', 'testes', 'lancamentos', 'anexos'];
+const ROT = { config: 'perfil', rendas: 'rendas', contas: 'contas', caixinhas: 'caixinhas', dividas: 'dívidas', fixos: 'gastos fixos', testes: 'testes grátis', lancamentos: 'lançamentos', anexos: 'comprovantes (imagens)' };
+const EMO = { config: '⚙️', rendas: '💰', contas: '🏦', caixinhas: '🎯', dividas: '💳', fixos: '📌', testes: '🎁', lancamentos: '🧾', anexos: '📎' };
 const NOME_ACAO = { backup_minha: '💾 Backup (própria conta)', backup_tudo: '👑 Backup de todas as contas', importar_minha: '📂 Restaurou na própria conta', importar_tudo: '👑 Restaurou todas as contas', apagar_minha: '🗑️ Apagou os próprios dados', apagar_tudo: '☢️ Apagou o banco inteiro', admin_painel: '🛡️ Abriu o painel do administrador', backup_conta: '💾 Backup de uma conta', apagar_conta: '🗑️ Apagou os dados de uma conta' };
-const LEIA_ME = 'Backup do GVC Capital. Cada chave de "tabelas" é uma tabela com uma lista de linhas (objetos). Datas em AAAA-MM-DD, dinheiro como número, ids em UUID. Para levar para outro banco, importe cada lista na tabela de mesmo nome (ex.: jsonb_populate_recordset no Postgres, insertMany no MongoDB). A chave "sha256" confere se o arquivo foi alterado.';
+const LEIA_ME = 'Backup do GVC Capital. Cada chave de "tabelas" é uma tabela com uma lista de linhas (objetos). Datas em AAAA-MM-DD, dinheiro como número, ids em UUID. As imagens dos comprovantes ficam em tabelas.anexos, no campo "dados" (data URL JPEG em base64). Para levar para outro banco, importe cada lista na tabela de mesmo nome (ex.: jsonb_populate_recordset no Postgres, insertMany no MongoDB). A chave "sha256" confere se o arquivo foi alterado.';
 
 export function criarBanco(c) {
   const { S, $, esc, toast, popup, aviso, confirmar, hoje, dataBR, mesLabel, addMes, view, rota, carregar, falha, topo, campo, baixar, VERSAO } = c;
