@@ -1,0 +1,14 @@
+{
+  "name": "gvc-capital",
+  "version": "1.10.0",
+  "private": true,
+  "description": "GVC Capital – finanças particulares (mobile first)",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "versao": "node scripts/versao.mjs",
+    "versao:check": "node scripts/versao.mjs --check"
+  }
+}

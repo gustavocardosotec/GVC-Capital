@@ -1,0 +1,45 @@
+.catalogo {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 10px 12px;
+}
+.catalogo summary { cursor: pointer; color: var(--tx); font-weight: 600; }
+.marcas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  max-height: 230px;
+  overflow: auto;
+  margin-top: 10px;
+}
+.marca, .meio {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card2);
+  color: var(--tx);
+  cursor: pointer;
+  font: inherit;
+  font-size: .8rem;
+  min-height: 42px;
+  padding: 6px;
+}
+.marca { flex-direction: column; }
+.marca img { width: 34px; height: 34px; object-fit: contain; }
+.marca span { text-align: center; }
+.marca:hover, .meio:hover, .meio.on { border-color: var(--y); }
+.meio.on { color: var(--y); }
+.meios { display: flex; flex-wrap: wrap; gap: 7px; }
+.meio { padding: 7px 10px; }
+.meio i { display: grid; place-items: center; font-style: normal; font-size: 1.15rem; }
+.meio svg { width: 20px; height: 20px; }
+.marca-ic img, form[data-marca] .pic .av img { object-fit: contain; padding: 5px; }
+.rendimento { border-top: 1px solid var(--line); padding: 10px 5px 2px; }
+[data-planos].box { margin-top: 8px; }
+[data-planos] > .field, [data-teste-fixo] > .row2 { margin-top: 8px; }
+@media (max-width: 480px) {
+  .marcas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
