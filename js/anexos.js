@@ -327,7 +327,12 @@ export function criarAnexos({ S, db, esc, toast, popup, confirmar, uid, dataBR, 
     <div class="row" style="flex-wrap:wrap;gap:8px"><span class="btn sm sec filebtn">📷 Tirar foto<input type="file" accept="image/*" capture="environment" data-anx aria-label="Tirar foto do comprovante"></span><span class="btn sm sec filebtn">🖼️ Escolher imagens<input type="file" accept="image/*" multiple data-anx aria-label="Escolher imagens do comprovante"></span>${matchMedia('(min-width:900px)').matches ? '<button type="button" class="btn sm sec" data-a="anxCel">📱 Usar o celular (QR code)</button>' : ''}</div>
     <label class="field"><span>Descrição do comprovante (opcional)</span><textarea name="anx_nota" maxlength="300" rows="2" placeholder="Ex.: nota do mercado, holerite de dezembro"></textarea></label></div>`;
   }
+  function listaLeitura(k, id) {
+    const lista = doItem(k, id);
+    if (!lista.length) return '';
+    return `<section class="det-comprovantes"><h3>Comprovantes</h3><div class="anx-g">${lista.map(a => `<div class="anx-c"><button type="button" class="anx-t" data-load="${esc(a.id)}" data-a="anxVer" data-id="${esc(a.id)}" aria-label="Abrir comprovante"><span class="spin"></span></button>${a.nota ? `<small>${esc(a.nota)}</small>` : ''}</div>`).join('')}</div></section>`;
+  }
   const abriu = raiz => { zerar(); miniaturas(raiz); };
 
-  return { telaCamera, camera, camParar: () => camParar(), celular, caixa, abriu, escolher, tirar, subir, ver, apagar, conta, zerar, pintaPend, temPend: () => pend.length > 0 };
+  return { telaCamera, camera, camParar: () => camParar(), celular, caixa, listaLeitura, abriu, escolher, tirar, subir, ver, apagar, conta, zerar, pintaPend, temPend: () => pend.length > 0 };
 }

@@ -3,7 +3,7 @@
 importScripts('/version.js');
 const V = 'gvc-capital-v' + self.GVC.versao;
 const CASCO = ['/', '/version.js', '/css/style.css', '/js/app.js', '/js/api.js', '/js/ui.js', '/js/planilha.js', '/js/calc.js', '/js/banco.js', '/js/admin.js', '/js/anexos.js', '/js/vendor/qrcode.js', '/manifest.webmanifest', '/assets/icons/icon-192.png', '/assets/icons/icon-512.png'];
-CASCO.push('/css/financeiro.css', '/js/financas.mjs', '/js/cdi.mjs', '/js/marcas.mjs');
+CASCO.push('/js/moeda.mjs', '/css/financeiro.css', '/js/financas.mjs', '/js/cdi.mjs', '/js/marcas.mjs');
 CASCO.push(...['banco-do-brasil','bradesco','c6','caixa','inter','itau','mercado-pago','neon','nubank','original','pagbank','picpay','santander','sicoob','sicredi'].map(n => '/assets/logos-bancos/' + n + '.png'));
 CASCO.push(...['amazonprime','applemusic','appletv','audible','crunchyroll','dazn','deezer','discord','disneyplus','globoplay','hbo','hulu','icloud','kick','max','mubi','netflix','paramountplus','patreon','plex','plutotv','soundcloud','spotify','steam','tidal','twitch','vimeo','youtube','youtubemusic'].filter(n => n !== 'steam').map(n => '/assets/logos-assinaturas/' + n + '.svg'));
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(CASCO.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });

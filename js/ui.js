@@ -1,4 +1,5 @@
 // Utilitários de interface: formatação, folhas, pop-ups, skeletons, gráficos SVG leves.
+import { prepararMoedas } from './moeda.mjs';
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FMT = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -46,10 +47,12 @@ function fechar(w, rapido) {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pilha.length) pilha[pilha.length - 1]._fechar(); });
 
-export function sheet(titulo, html) {
+export function sheet(titulo, html, { detalhe = false } = {}) {
   closeSheet(true);
-  const w = document.createElement('div'); w.className = 'ov'; w.id = 'sheet';
+  const w = document.createElement('div'); w.className = 'ov' + (detalhe ? ' detalhe-ov' : ''); w.id = 'sheet';
   w.innerHTML = `<div class="sh" role="dialog" aria-modal="true" aria-label="${esc(titulo)}"><div class="grab"></div><div class="sh-h"><h3>${esc(titulo)}</h3><button class="ib" data-a="close" aria-label="Fechar">✕</button></div>${html}</div>`;
+  if (w.querySelector('form')) w.classList.add('form-ov');
+  prepararMoedas(w);
   document.body.appendChild(w); pilha.push(w); w._fechar = () => closeSheet();
   requestAnimationFrame(() => w.classList.add('on'));
   w.addEventListener('pointerdown', e => { if (e.target === w) closeSheet(); });

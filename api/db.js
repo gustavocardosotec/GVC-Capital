@@ -123,7 +123,12 @@ module.exports = async (req, res) => {
     if (op === 'update' || op === 'delete') {
       if (!UUID.test(String(id))) return json(res, 400, { error: 'Identificador inválido' });
       const q = `${table}?id=eq.${id}`;
-      if (op === 'delete') { await rest(q, { method: 'DELETE' }); return json(res, 200, { ok: true }); }
+      if (op === 'delete') {
+        const coluna = table === 'config' ? 'user_id' : 'id';
+        const { j } = await rest(q + '&select=' + coluna, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+        if (!Array.isArray(j) || !j.length) return json(res, 404, { error: 'Registro não encontrado ou já excluído' });
+        return json(res, 200, { ok: true });
+      }
       const { j } = await rest(q + (table === 'anexos' ? '&select=' + ANX_COLS : ''), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(d) });
       return json(res, 200, j[0] || {});
     }
