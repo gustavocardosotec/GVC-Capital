@@ -247,6 +247,7 @@ V.ajustes = () => { const fe = S.cfg.fechado_ate, atual = hoje().slice(0, 7), op
   </div></div>`; };
 
 const pnOn = () => localStorage.getItem('gvc.pn') !== '0';
+V.camera = () => AX.telaCamera();
 V.painel = () => {
   const m = hoje().slice(0, 7), r = resumo(m), pat = patrimonio(), rend = rendTotal(), lim = Number(S.cfg.meta_mensal), lv = gastoLivre(m), dev = devendo(), ap = aPagar(), cx = S.caixinhas.slice(0, 3), sobra = r.ent - r.sai - r.apo;
   const emC = sum(S.contas, c => c.saldo), emX = sum(S.caixinhas, c => c.guardado), tp = emC + emX, ult = S.lanc.slice(0, 3);
@@ -449,7 +450,7 @@ async function item(btn, tabela, f, dados, msg, depois) {
 }
 const A = {
   close: () => closeSheet(),
-  anxVer: el => AX.ver(el.dataset.id), anxDel: el => AX.apagar(el), anxRm: el => AX.tirar(el.dataset.id),
+  anxVer: el => AX.ver(el.dataset.id), anxDel: el => AX.apagar(el), anxRm: el => AX.tirar(el.dataset.id), anxCel: () => AX.celular(),
   eye: el => { const i = el.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; el.textContent = i.type === 'password' ? '👁️' : '🙈'; },
   tema: async el => { const t = el.dataset.v || (S.cfg.tema === 'claro' ? 'escuro' : 'claro'); S.cfg.tema = t; tema(); view(); try { await gravarCfg({ tema: t }); } catch (e) { falha(e); } },
   mes: el => { S.mes = addMes(S.mes, +el.dataset.d); view(); },
@@ -576,7 +577,7 @@ const A = {
     try { await db('wipe', undefined, { senha: v.s }); BK.registrar('apagar_minha'); await carregar(); view(); await aviso('✅', 'Dados apagados', 'Sua conta continua ativa, só que vazia.'); } catch (e) { falha(e); }
   }
 };
-const MUT = new Set(['novo', 'editL', 'novaConta', 'editConta', 'novaRenda', 'editRenda', 'novaCaixa', 'editCaixa', 'novaDivida', 'editDivida', 'novoFixo', 'editFixo', 'novoTeste', 'editTeste', 'receber', 'guardar', 'resgatar', 'dividir', 'pagarFixo', 'pagarDivida', 'estornar', 'del', 'cancelarTeste', 'anxRm', 'anxDel', 'importar', 'conferir', 'fechar', 'reabrir', 'wipe']);
+const MUT = new Set(['novo', 'editL', 'novaConta', 'editConta', 'novaRenda', 'editRenda', 'novaCaixa', 'editCaixa', 'novaDivida', 'editDivida', 'novoFixo', 'editFixo', 'novoTeste', 'editTeste', 'receber', 'guardar', 'resgatar', 'dividir', 'pagarFixo', 'pagarDivida', 'estornar', 'del', 'cancelarTeste', 'anxRm', 'anxDel', 'anxCel', 'importar', 'conferir', 'fechar', 'reabrir', 'wipe']);
 const BK = criarBanco({ S, $, esc, toast, popup, aviso, confirmar, hoje, dataBR, mesLabel, addMes, view, rota: () => rota(), carregar, falha, topo, campo, baixar, VERSAO });
 Object.assign(V, BK.V); Object.assign(A, BK.A); BK.MUT.forEach(k => MUT.add(k));
 document.addEventListener('click', async e => {
@@ -717,10 +718,12 @@ function pintaShell(r) {
 function view(anim) {
   const v = $('#view'); if (!v) return;
   let r = rota(); if ((r === 'mais' || r === 'painel') && desktop()) r = 'home';
-  document.documentElement.classList.toggle('pn', r === 'painel');
+  AX.camParar(); // desliga a câmera do celular ao sair da tela dela
+  document.documentElement.classList.toggle('pn', r === 'painel' || r === 'camera');
   v.className = anim ? 'anim' : '';
   v.innerHTML = S.pronto ? (V[r] || V.home)() : skeleton();
   pintaShell(r);
+  if (r === 'camera' && S.pronto) AX.camera(v);
   v.querySelectorAll('.bar>i').forEach(i => { const t = `translate3d(${i.dataset.w - 100}%,0,0)`; if (anim) requestAnimationFrame(() => requestAnimationFrame(() => { i.style.transform = t; })); else { i.style.transition = 'none'; i.style.transform = t; } });
   if (anim && S.pronto) v.querySelectorAll('[data-conta]').forEach(el => { el.textContent = brl(0); contar(el, +el.dataset.conta); });
   if (anim) scrollTo(0, 0);

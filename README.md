@@ -7,7 +7,7 @@
 Do primeiro real ao último gasto, tudo no seu bolso.
 Sistema pessoal de finanças, mobile first, feito para o dia a dia.
 
-**Finanças Particulares** · Versão v1.7
+**Finanças Particulares** · Versão v1.8
 
 🌐 Site oficial: [gvc-capital.vercel.app](https://gvc-capital.vercel.app)
 
@@ -27,7 +27,8 @@ Aplicativo web de uso pessoal para organizar o dinheiro sem planilha e sem cader
 - Contas e investimentos com saldo, percentual do CDI e rendimento estimado por mês.
 - Caixinhas para separar a renda por objetivo, com porcentagem, meta e barra de progresso.
 - Lançamentos de gasto, entrada e dinheiro guardado, com categorias e emojis. O saldo se atualiza sozinho.
-- Comprovantes: anexe foto de notinha, comprovante, extrato ou print (com descrição) em qualquer lançamento e em cada renda. No Extrato aparece só um cardzinho com 📎; ao tocar, abre tudo. As imagens entram no backup. Ao subir, um compressor mostra a original e a comprimida lado a lado, com barra para escolher quanto comprimir, opção de preto e branco e ampliação para conferir a leitura. No computador, o botão "Usar o celular (.
+- Comprovantes: anexe foto de notinha, comprovante, extrato ou print (com descrição) em qualquer lançamento e em cada renda. No Extrato aparece só um cardzinho com 📎; ao tocar, abre tudo. As imagens entram no backup. Ao subir, um compressor mostra a original e a comprimida lado a lado, com barra para escolher quanto comprimir, opção de preto e branco e ampliação para conferir a leitura. No computador, o botão "Usar o celular (QR code)" abre a câmera do celular na hora e a foto chega direto no PC, com recorte e giro.
+- Câmera do celular no computador: ao anexar um comprovante no PC, um QR code abre a câmera do celular; a foto chega direto no computador, com recorte e giro antes de comprimir.
 - Gráficos por categoria e dos últimos 6 meses, e planilha Excel ou CSV gerada na hora.
 - Aba Backup para todo mundo: backup da conta em arquivo aberto (JSON), backup de cada mês, subir um backup com cópia de segurança e apagar os próprios dados com confirmação.
 - Aba Admin (só o administrador): armazenamento do banco, contas (só números), backup de todas as contas, verificação de segurança e registro de ações, protegida por senha.

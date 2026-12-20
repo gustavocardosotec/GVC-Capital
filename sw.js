@@ -2,7 +2,7 @@
 // muda para o navegador -> instala, apaga o cache antigo e assume sozinho. Nunca guarda /api (dados financeiros).
 importScripts('/version.js');
 const V = 'gvc-capital-v' + self.GVC.versao;
-const CASCO = ['/', '/version.js', '/css/style.css', '/js/app.js', '/js/api.js', '/js/ui.js', '/js/planilha.js', '/js/calc.js', '/js/banco.js', '/js/anexos.js', '/manifest.webmanifest', '/assets/icons/icon-192.png', '/assets/icons/icon-512.png'];
+const CASCO = ['/', '/version.js', '/css/style.css', '/js/app.js', '/js/api.js', '/js/ui.js', '/js/planilha.js', '/js/calc.js', '/js/banco.js', '/js/anexos.js', '/js/vendor/qrcode.js', '/manifest.webmanifest', '/assets/icons/icon-192.png', '/assets/icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(CASCO.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('notificationclick', e => { e.notification.close(); const u = (e.notification.data && e.notification.data.url) || '/'; e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => { for (const c of l) if ('focus' in c) { c.navigate(u).catch(() => {}); return c.focus(); } return clients.openWindow(u); })); });

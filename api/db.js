@@ -3,7 +3,7 @@
 // Supabase garante que cada pessoa só enxerga e altera o que é dela.
 const { env, json, body, verificarSenha } = require('./_lib');
 
-const TABELAS = ['config', 'rendas', 'contas', 'caixinhas', 'lancamentos', 'dividas', 'fixos', 'testes', 'anexos'];
+const TABELAS = ['config', 'rendas', 'contas', 'caixinhas', 'lancamentos', 'dividas', 'fixos', 'testes', 'anexos', 'transferencias'];
 // logos: só imagem em data URL, pequena
 const FOTO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const ANX_COLS = 'id,lancamento_id,renda_id,nome,mime,tamanho,nota,created_at'; // sem "dados": a imagem só vem quando abre
@@ -16,8 +16,8 @@ module.exports = async (req, res) => {
   const tok = String(req.headers.authorization || '').replace(/^Bearer /, '');
   if (!tok) return json(res, 401, { error: 'Não autenticado' });
 
-  const { op, table, id, data, senha } = body(req);
-  if (JSON.stringify(data || {}).length > (table === 'anexos' ? 600000 : 400000)) return json(res, 413, { error: 'Dados grandes demais' });
+  const { op, table, id, data, senha, sessao } = body(req);
+  if (JSON.stringify(data || {}).length > (table === 'anexos' ? 600000 : table === 'transferencias' ? 1100000 : 400000)) return json(res, 413, { error: 'Dados grandes demais' });
 
   let uid = null;
   try { uid = JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toString()).sub; } catch { /* RLS valida */ }
@@ -67,6 +67,11 @@ module.exports = async (req, res) => {
       if (!j || !j[0]) return json(res, 404, { error: 'Comprovante não encontrado' });
       return json(res, 200, j[0]);
     }
+    if (op === 'transf_pegar') { // PC: pega a próxima foto enviada pelo celular nesta sessão (QR code)
+      if (!UUID.test(String(sessao))) return json(res, 400, { error: 'Sessão inválida' });
+      const { j } = await rest(`transferencias?select=id,dados&sessao=eq.${sessao}&order=created_at.asc&limit=1`);
+      return json(res, 200, (j && j[0]) || {});
+    }
     if (op === 'wipe') {
       const v = await verificarSenha(url, key, tok, senha);
       if (!v.ok) return json(res, v.status, { error: v.msg });
@@ -81,6 +86,14 @@ module.exports = async (req, res) => {
     if (d.regras != null && (!Array.isArray(d.regras) || d.regras.length > 60 || d.regras.some(r => !r || typeof r.p !== 'string' || typeof r.c !== 'string' || r.p.length > 40 || r.c.length > 40))) return json(res, 400, { error: 'Regras inválidas' });
     // mexer no fechamento de mês exige a senha (é a "chave de pânico")
     if (table === 'config' && 'fechado_ate' in d) { const v = await verificarSenha(url, key, tok, senha); if (!v.ok) return json(res, v.status, { error: v.msg }); }
+    if (table === 'transferencias') {
+      if (op !== 'insert' && op !== 'delete') return json(res, 400, { error: 'Operação inválida' });
+      if (op === 'insert') {
+        if (!UUID.test(String(d.sessao)) || typeof d.dados !== 'string' || d.dados.length > 1000000 || !FOTO.test(d.dados)) return json(res, 400, { error: 'Foto inválida ou grande demais' });
+        for (const k of Object.keys(d)) if (k !== 'sessao' && k !== 'dados') delete d[k];
+        rest('transferencias?created_at=lt.' + encodeURIComponent(new Date(Date.now() - 2 * 3600e3).toISOString()), { method: 'DELETE' }).catch(() => {}); // limpa sobras
+      }
+    }
     if (table === 'anexos') {
       if (op === 'update') { const n = d.nota; for (const k of Object.keys(d)) delete d[k]; d.nota = n == null ? null : String(n).slice(0, 300); } // só a descrição muda
       if (op === 'insert') {
@@ -99,7 +112,7 @@ module.exports = async (req, res) => {
       // id gerado no aparelho = clique duplo/reenvio não duplica (a 2ª tentativa bate na chave e vira "ok")
       const idc = UUID.test(String(nid)) ? { id: nid } : {};
       try {
-        const { j } = await rest(table + (table === 'anexos' ? '?select=' + ANX_COLS  : ''), { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ...d, ...idc, user_id: uid }) });
+        const { j } = await rest(table + (table === 'anexos' ? '?select=' + ANX_COLS : table === 'transferencias' ? '?select=id' : ''), { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ...d, ...idc, user_id: uid }) });
         return json(res, 200, j[0]);
       } catch (e) { if (idc.id && /duplicate key/i.test(e.message)) return json(res, 200, { id: idc.id, repetido: true }); throw e; }
     }
