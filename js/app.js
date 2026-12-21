@@ -4,7 +4,7 @@ import { projetar, mesesAteMeta, parseCsv, lerExtrato, regrasDeTexto, regrasPara
 import { gerarXlsx } from './planilha.js';
 import { criarBanco } from './banco.js';
 import { criarAnexos } from './anexos.js';
-import { centavos, dinheiro, somarDias, taxaMensal, rendimentoPeriodo, vencimentoFixo, valorMensalFixo, parcelaAtual, saldoDivida } from './financas.mjs';
+import { valorMovimento, centavos, dinheiro, somarDias, taxaMensal, rendimentoPeriodo, vencimentoFixo, valorMensalFixo, parcelaAtual, saldoDivida } from './financas.mjs';
 import { consultarCdi, inicioConsulta, ultimaTaxa, anualizar, proximaEstimativa } from './cdi.mjs';
 import { BANCOS as CATALOGO_BANCOS, STREAMINGS, marcaPorNome } from './marcas.mjs';
 import { instalarMoedas, prepararMoedas } from './moeda.mjs';
@@ -31,9 +31,17 @@ const arm = () => (sessionStorage.getItem('gvc.session') ? sessionStorage : loca
 const doMes = m => { if (m.includes('..')) { const [de, ate] = m.split('..'); return S.lanc.filter(l => l.data >= de && l.data <= ate); } return S.lanc.filter(l => l.data.startsWith(m)); }; // m = '2026-12', '2026', '' (tudo) ou 'de..ate'
 const doMesCalc = m => doMes(m).filter(l => l.categoria !== 'Ajuste'); // ajuste de conferência não entra nos totais
 const indexa = () => { S.est = new Set(S.lanc.filter(l => l.estorno_de).map(l => l.estorno_de)); };
+const ehEmp = l => { const o = l.estorno_de ? byId(S.lanc, l.estorno_de) : l; return !!o && !!o.emprestimo_id; }; // entrada de dinheiro emprestado (ou o estorno dela)
 const livre = l => { const o = l.estorno_de ? byId(S.lanc, l.estorno_de) : l; return !!o && !o.fixo_id && !o.divida_id; };
 // estorno de gasto abate o gasto; estorno de entrada abate a entrada
-const resumo = m => { const L = doMesCalc(m), t = (k, e) => sum(L.filter(l => l.tipo === k && !!l.estorno_de === e), l => l.valor); return { ent: t('renda', false) - t('gasto', true), sai: t('gasto', false) - t('renda', true), apo: sum(L.filter(l => l.tipo === 'aporte'), l => l.valor) - sum(L.filter(l => l.tipo === 'resgate'), l => l.valor) }; };
+const resumo = m => { const L = doMesCalc(m), t = (k, e) => sum(L.filter(l => l.tipo === k && !!l.estorno_de === e), l => l.valor); const emp = sum(L.filter(l => ehEmp(l) && l.tipo === 'renda' && !l.estorno_de), l => l.valor) - sum(L.filter(l => ehEmp(l) && l.tipo === 'gasto' && l.estorno_de), l => l.valor); return { emp, ent: t('renda', false) - t('gasto', true), ren: t('renda', false) - t('gasto', true) - emp, sai: t('gasto', false) - t('renda', true), apo: sum(L.filter(l => l.tipo === 'aporte'), l => l.valor) - sum(L.filter(l => l.tipo === 'resgate'), l => l.valor) }; };
+// Dinheiro que já estava nas contas no começo do período (inclui o saldo com que a conta foi criada).
+const inicioPeriodo = p => (p.includes('..') ? p.split('..')[0] : p.length === 7 ? p + '-01' : p.length === 4 ? p + '-01-01' : '');
+const abertura = p => { const ini = inicioPeriodo(p), ids = new Set(S.contas.map(c => c.id));
+  return (sum(S.contas, c => centavos(c.saldo)) - sum(S.lanc.filter(l => l.conta_id && ids.has(l.conta_id) && l.data >= ini), valorMovimento)) / 100; };
+// Sobrou = o que havia nas contas no começo + entrou − saiu − guardado (ajustes de conferência entram, pois mexem no saldo da conta)
+const sobraMes = p => { const r = resumo(p), ids = new Set(S.contas.map(c => c.id)), aj = sum(doMes(p).filter(l => l.categoria === 'Ajuste' && l.conta_id && ids.has(l.conta_id)), valorMovimento) / 100;
+  return Math.round((abertura(p) + r.ent - r.sai - r.apo + aj) * 100) / 100; };
 const gastoLivre = m => { const L = doMesCalc(m).filter(livre); return sum(L.filter(l => l.tipo === 'gasto' && !l.estorno_de), l => l.valor) - sum(L.filter(l => l.tipo === 'renda' && l.estorno_de), l => l.valor); };
 const madrugada = l => { if (!l.created_at || new Date(l.created_at).toLocaleDateString('sv') !== l.data) return false; const h = new Date(l.created_at).getHours(); return h >= 23 || h < 5; };
 const patrimonio = () => sum(S.contas, c => c.saldo) + sum(S.caixinhas, c => c.guardado);
@@ -159,7 +167,7 @@ const itemL = l => {
   const sinal = est ? '↩' : { renda: '+', gasto: '−', aporte: '→', resgate: '←' }[l.tipo];
   const cor = est ? 'mut' : l.tipo === 'renda' ? 'pos' : l.tipo === 'gasto' ? 'neg' : 'mut';
   const noite = l.tipo === 'gasto' && !est && livre(l) && madrugada(l);
-  const sub = [(l.tipo === 'aporte' || l.tipo === 'resgate') ? (cx ? cx.nome : 'Caixinha') : l.categoria, c ? c.nome : '', l.meio_pagamento ? (MEIOS[l.meio_pagamento] || MEIOS.outro)[0] : '', estd ? 'estornado' : '', noite ? '🌙 de madrugada' : '', AX.conta('lancamento', l.id) ? `📎 ${AX.conta('lancamento', l.id)}` : ''].filter(Boolean).join(' · ');
+  const sub = [(l.tipo === 'aporte' || l.tipo === 'resgate') ? (cx ? cx.nome : 'Caixinha') : l.categoria, c ? c.nome : '', l.meio_pagamento ? (MEIOS[l.meio_pagamento] || MEIOS.outro)[0] : '', estd ? 'estornado' : '', l.emprestimo_id && !est ? '🤝 empréstimo' : '', noite ? '🌙 de madrugada' : '', AX.conta('lancamento', l.id) ? `📎 ${AX.conta('lancamento', l.id)}` : ''].filter(Boolean).join(' · ');
   return `<button class="li" ${estd ? 'style="opacity:.55"' : ''} data-a="verRegistro" data-t="lancamentos" data-id="${l.id}"><span class="ic">${e}</span><span class="sp"><div class="t">${esc(l.descricao || l.categoria || 'Lançamento')}</div><div class="d">${esc(sub)}</div></span><span class="val ${cor}">${sinal} ${brl(l.valor)}</span></button>`;
 };
 const itemP = a => `<button class="li" data-a="${a.k === 'fixo' ? 'pagarFixo' : 'pagarDivida'}" data-id="${a.id}" data-ref="${a.quando || ''}"><span class="ic">${marcaFoto(a)}</span><span class="sp"><div class="t">${esc(a.nome)}</div><div class="d">${a.quando ? (a.atrasado ? '⚠️ Atrasado desde ' : 'Vence ') + dataBR(a.quando).slice(0, 5) : 'Sem dia definido'}</div></span><span class="val">${brl(a.valor)}</span></button>`;
@@ -179,7 +187,7 @@ V.home = () => {
   <div class="grid dash">
    <div class="hero c8" style="--i:1"><small>Patrimônio total</small><div class="big num" data-conta="${pat}">${brl(pat)}</div><span class="badge">📈 rendendo ~${brl(rend)} por mês</span>${dev > 0 ? `<span class="badge" style="margin-left:6px">💳 devendo ${brl(dev)}</span>` : ''}</div>
    <div class="card c4" style="--i:2"><div class="stats"><div class="stat"><small class="mut">Entrou</small><div class="v pos">${brl(r.ent)}</div></div><div class="stat"><small class="mut">Saiu</small><div class="v neg">${brl(r.sai)}</div></div></div>
-    <div style="margin-top:14px"><div class="row"><small class="mut sp">${lim > 0 ? 'Gasto livre' : 'Sobrou no mês'}</small><b class="num">${lim > 0 ? (livreM > lim ? `🚨 estourou ${brl(livreM - lim)}` : brl(lim - livreM) + ' livres') : brl(r.ent - r.sai - r.apo)}</b></div>
+    <div style="margin-top:14px"><div class="row"><small class="mut sp">${lim > 0 ? 'Gasto livre' : 'Sobrou no mês'}</small><b class="num">${lim > 0 ? (livreM > lim ? `🚨 estourou ${brl(livreM - lim)}` : brl(lim - livreM) + ' livres') : brl(sobraMes(S.mes))}</b></div>
     ${lim > 0 ? `<div style="margin-top:8px">${barra(livreM / lim * 100, livreM > lim * .9 ? 'red' : '')}</div>` : ''}</div></div>
    ${novo ? `<div class="card c12" style="--i:3"><h2>Comece por aqui 🚀</h2><div class="passo"><b>🏦</b><span class="sp">Cadastre uma conta ou investimento</span><button class="btn sm sec" data-a="novaConta">Adicionar</button></div><div class="passo"><b>💰</b><span class="sp">Cadastre uma fonte de renda</span><button class="btn sm sec" data-a="novaRenda">Adicionar</button></div><div class="passo"><b>💸</b><span class="sp">Anote seu primeiro gasto</span><button class="btn sm" data-a="novo" data-t="gasto">Anotar</button></div></div>` : `
    ${tl.length ? `<div class="card c12 alerta" style="--i:3"><h2>⏰ Confira os testes grátis</h2>${tl.map(t => `<button class="li" data-a="verRegistro" data-t="${t.tipo_alerta === 'fixo' ? 'fixos' : 'testes'}" data-id="${t.id}">${ic(t, '🎁')}<span class="sp"><div class="t">${esc(t.nome)}</div><div class="d">${diasAte(t.prazo) < 0 ? 'Prazo de cancelamento passou' : 'Cancelar até ' + dataBR(t.prazo)}</div></span><span class="val">${Number(t.valor) ? brl(t.valor) : ''}</span></button>`).join('')}</div>` : ''}
@@ -223,7 +231,7 @@ V.rendas = () => {
 };
 
 V.caixinhas = () => {
-  const ent = resumo(S.mes).ent, pcts = sum(S.caixinhas, c => c.pct), fx = sum(S.fixos.filter(f => f.ativo), valorMensalFixo);
+  const ent = resumo(S.mes).ren, pcts = sum(S.caixinhas, c => c.pct), fx = sum(S.fixos.filter(f => f.ativo), valorMensalFixo);
   const card = c => {
     const p = c.meta > 0 ? c.guardado / c.meta * 100 : 0, sug = ent * c.pct / 100, falta = Math.max(0, c.meta - c.guardado), linhas = [];
     if (c.prazo && c.meta > 0 && falta > 0) { const d = diasAte(c.prazo); linhas.push(d < 0 ? `🗓️ Prazo vencido · faltam ${brl(falta)}` : `🗓️ Até ${dataBR(c.prazo)} · faltam ${brl(falta)} · ${brl(falta / Math.max(1, Math.ceil(d / 30.44)))} por mês`); }
@@ -231,17 +239,17 @@ V.caixinhas = () => {
     return `<div class="card item"><button class="li" data-a="verRegistro" data-t="caixinhas" data-id="${c.id}">${ic(c, '🎯')}<span class="sp"><div class="t">${c.intocavel ? '🔒 ' : ''}${esc(c.nome)}</div><div class="d">${Number(c.pct)}% da renda${c.meta > 0 ? ` · meta ${brl(c.meta)}` : ''}${cdiTxt(c) ? ' · ' + cdiTxt(c) : ''}</div></span><span class="val">${brl(c.guardado)}</span></button>${c.meta > 0 ? barra(p) : ''}${linhas.map(t => `<div class="hint">${t}</div>`).join('')}<div class="acoes"><button class="btn sm sec" data-a="guardar" data-id="${c.id}" data-v="${sug.toFixed(2)}">🎯 Guardar${sug > 0 ? ' ' + brl(sug) : ''}</button>${c.guardado > 0 ? `<button class="btn sm sec" data-a="resgatar" data-id="${c.id}">↩️ Resgatar</button>` : ''}<button class="btn sm sec" data-a="projecao" data-id="${c.id}">📈 Projeção</button></div></div>`;
   };
   return `${topo('Caixinhas', 'Separe sua renda por objetivo', 1)}
-  ${S.caixinhas.length ? `<div class="card" style="margin-bottom:14px"><small class="mut">Da renda de ${mesLabel(S.mes)} (${brl(ent)}), ${Math.round(pcts)}% está separado</small>${pcts > 0 ? '<button class="btn sm" style="margin-top:10px" data-a="dividir">⚖️ Dividir a renda do mês</button>' : ''}</div>` : ''}<div class="lista2">${S.caixinhas.map(card).join('')}</div>
+  ${S.caixinhas.length ? `<div class="card" style="margin-bottom:14px"><small class="mut">Da renda de ${mesLabel(S.mes)} (${brl(ent)}, sem dinheiro emprestado), ${Math.round(pcts)}% está separado</small>${pcts > 0 ? '<button class="btn sm" style="margin-top:10px" data-a="dividir">⚖️ Dividir a renda do mês</button>' : ''}</div>` : ''}<div class="lista2">${S.caixinhas.map(card).join('')}</div>
   ${S.caixinhas.length ? '' : `<div class="card">${vazio('🎯', 'Separe dinheiro por objetivo: reserva, viagem, compra grande…')}</div>`}${addBtn('novaCaixa', 'Nova caixinha')}`;
 };
 
 V.dividas = () => {
-  const ativas = S.dividas.filter(d => !dQuit(d)), quit = S.dividas.filter(dQuit), h = hoje();
-  const card = d => { const q = dQuit(d), prox = dProx(d), atr = prox && prox < h;
+  const ativas = S.dividas.filter(d => !dQuit(d)).sort((a, b) => (dProx(a) || '9') < (dProx(b) || '9') ? -1 : 1), quit = S.dividas.filter(dQuit), h = hoje();
+  const card = d => { const q = dQuit(d), prox = dProx(d), atr = prox && prox < h, emp1 = d.tipo === 'emprestimo' && Number(d.parcelas) === 1, rec = emp1 && S.lanc.find(l => l.emprestimo_id === d.id && l.tipo === 'renda' && !l.estorno_de);
     return `<div class="card item"><button class="li" data-a="verRegistro" data-t="dividas" data-id="${d.id}">${ic(d, '💳')}<span class="sp"><div class="t">${esc(d.nome)}</div><div class="d">${DTIPOS[d.tipo][1]}${d.credor ? ' · ' + esc(d.credor) : ''}</div></span><span class="val ${q ? 'pos' : ''}">${q ? 'Quitada' : brl(dRest(d))}</span></button>
     ${barra(d.parcelas ? d.pagas / d.parcelas * 100 : 0, 'gr')}
-    <div class="d mut" style="font-size:.8rem;padding:0 6px">${Math.min(d.pagas, d.parcelas)} de ${d.parcelas} parcelas pagas · ${brl(d.valor_parcela)} cada${prox ? ` · próxima ${dataBR(prox).slice(0, 5)}` : ''}</div>
-    <div class="acoes">${q ? '<span class="tag ok">✅ Quitada</span>' : `<button class="btn sm" data-a="pagarDivida" data-id="${d.id}">💸 Pagar parcela</button>${atr ? '<span class="tag bad">⚠️ Atrasada</span>' : ''}`}</div></div>`; };
+    <div class="d mut" style="font-size:.8rem;padding:0 6px">${emp1 ? `🤝 Recebido${rec ? ' em ' + dataBR(rec.data) : ''} · ${prox ? 'devolver até ' + dataBR(prox) : 'sem data para devolver'}` : `${Math.min(d.pagas, d.parcelas)} de ${d.parcelas} parcelas pagas · ${brl(d.valor_parcela)} cada${prox ? ` · próxima ${dataBR(prox).slice(0, 5)}` : ''}`}</div>
+    <div class="acoes">${q ? '<span class="tag ok">✅ Quitada</span>' : `<button class="btn sm" data-a="pagarDivida" data-id="${d.id}">${emp1 ? '💸 Devolver' : '💸 Pagar parcela'}</button>${atr ? '<span class="tag bad">⚠️ Atrasada</span>' : ''}`}</div></div>`; };
   return `${topo('Dívidas', devendo() > 0 ? `Falta pagar ${brl(devendo())}` : 'Tudo em dia', 1)}
   ${ativas.length ? `<div class="lista2">${ativas.map(card).join('')}</div>` : ''}
   ${quit.length ? `<div class="dia">Quitadas</div><div class="lista2">${quit.map(card).join('')}</div>` : ''}
@@ -287,9 +295,9 @@ V.assinaturas = () => {
 };
 
 V.relatorios = () => {
-  const m = S.mes, r = resumo(m), cats = porCat(m), tot = sum(cats, c => c[1]), ms = [], L = doMesCalc(m), sobra = r.ent - r.sai - r.apo;
+  const m = S.mes, r = resumo(m), cats = porCat(m), tot = sum(cats, c => c[1]), ms = [], L = doMesCalc(m), sobra = sobraMes(m);
   for (let i = 5; i >= 0; i--) { const mm = addMes(m, -i), x = resumo(mm); ms.push({ l: mesCurto(mm), a: x.ent, b: x.sai }); }
-  const orig = {}; L.filter(l => l.tipo === 'renda' && !l.estorno_de).forEach(l => { const rd = byId(S.rendas, l.renda_id), k = rd ? rd.nome : 'Outras entradas'; orig[k] = (orig[k] || 0) + Number(l.valor); });
+  const orig = {}; L.filter(l => l.tipo === 'renda' && !l.estorno_de).forEach(l => { const rd = byId(S.rendas, l.renda_id), k = l.emprestimo_id ? '🤝 Dinheiro emprestado' : rd ? rd.nome : 'Outras entradas'; orig[k] = (orig[k] || 0) + Number(l.valor); });
   const fixosPagos = sum(L.filter(l => l.tipo === 'gasto' && !l.estorno_de && !livre(l)), l => l.valor), lv = gastoLivre(m);
   const prev = [1, 2, 3].map(i => addMes(m, -i)).filter(x => doMes(x).length), n = prev.length, mL = n ? sum(prev, gastoLivre) / n : 0, mE = n ? sum(prev, x => resumo(x).ent) / n : 0;
   const vr = (a, b) => (b > 0 ? Math.round((a / b - 1) * 100) : null), vL = vr(lv, mL), vE = vr(r.ent, mE), noite = L.filter(l => l.tipo === 'gasto' && !l.estorno_de && livre(l) && madrugada(l));
@@ -359,7 +367,7 @@ V.ajustes = () => { const fe = S.cfg.fechado_ate, atual = hoje().slice(0, 7), op
 const pnOn = () => localStorage.getItem('gvc.pn') !== '0';
 V.camera = () => AX.telaCamera();
 V.painel = () => {
-  const m = hoje().slice(0, 7), r = resumo(m), pat = patrimonio(), rend = rendTotal(), lim = Number(S.cfg.meta_mensal), lv = gastoLivre(m), dev = devendo(), ap = aPagar(), cx = S.caixinhas.slice(0, 3), sobra = r.ent - r.sai - r.apo;
+  const m = hoje().slice(0, 7), r = resumo(m), pat = patrimonio(), rend = rendTotal(), lim = Number(S.cfg.meta_mensal), lv = gastoLivre(m), dev = devendo(), ap = aPagar(), cx = S.caixinhas.slice(0, 3), sobra = sobraMes(m);
   const emC = sum(S.contas, c => c.saldo), emX = sum(S.caixinhas, c => c.guardado), tp = emC + emX, ult = S.lanc.slice(0, 3);
   const em = l => (l.estorno_de ? '↩️' : l.tipo === 'gasto' ? emojiCat(l.categoria) : l.tipo === 'renda' ? '💰' : '🎯');
   const sg = l => (l.estorno_de ? '↩' : { renda: '+', gasto: '−', aporte: '→', resgate: '←' }[l.tipo]);
@@ -429,7 +437,11 @@ function abrirL(tipo, l, pre = {}) {
   <div class="valor"><span>R$</span><input name="valor" inputmode="decimal" placeholder="0,00" value="${v.valor ? String(v.valor).replace('.', ',') : ''}" aria-label="Valor" required></div><div class="hint hide" id="horas" style="text-align:center"></div>
   ${campo('Descrição', `<input name="descricao" maxlength="80" value="${esc(v.descricao || '')}" placeholder="Ex.: lanche na escola">`)}
   <div data-t="gasto">${campo('Categoria', `<input name="categoria" maxlength="40" value="${esc(v.categoria || '')}">`)}${chips(Object.keys(CATS).map(k => `${CATS[k]} ${k}`), 'cat')}</div>
-  <div data-t="renda">${campo('Fonte de renda', sel('renda_id', S.rendas, v.renda_id, '— outra —'))}</div>
+  <div data-t="renda">${campo('Fonte de renda', sel('renda_id', S.rendas, v.renda_id, '— outra —'))}
+    ${!l ? `<label class="chk"><input type="checkbox" name="emprestimo"> 🤝 É dinheiro emprestado (preciso devolver)</label>
+    <div data-emp class="box hide">${campo('Quem mandou?', '<input name="credor" maxlength="50" placeholder="Nome de quem emprestou">')}
+    ${campo('Preciso devolver até', '<input type="date" name="devolver_ate">')}
+    <p class="hint">O valor entra no saldo agora e fica em <b>Dívidas</b> com o nome e a data para devolver.</p></div>` : ''}</div>
   <div data-t="aporte">${campo('Caixinha', sel('caixinha_id', S.caixinhas, v.caixinha_id, '— escolha —'))}</div>
   ${!v.fixo_id && !v.divida_id && !l ? `<div data-t="gasto">
     ${campo('Quando registrar', `<select name="planejar"><option value="agora">Já paguei</option><option value="divida">Agendar pagamento</option><option value="fixo">Conta fixa</option><option value="assinatura">Assinatura</option></select>`)}
@@ -459,6 +471,11 @@ function ajustarPlano(f) {
   const efetivo = !gasto || p === 'agora' || (p !== 'divida' && !!f.elements.ja_pago?.checked);
   f.querySelectorAll('[data-data-pagamento], [data-comprovante]').forEach(e => e.classList.toggle('hide', !efetivo));
   if (f.elements.data) f.elements.data.disabled = !efetivo;
+  const emp = f.elements.emprestimo, ent = f.elements.tipo.value === 'renda';
+  f.querySelectorAll('[data-emp]').forEach(e => e.classList.toggle('hide', !(ent && emp && emp.checked)));
+  if (f.elements.devolver_ate) f.elements.devolver_ate.required = !!(ent && emp && emp.checked);
+  if (f.elements.credor) f.elements.credor.required = !!(ent && emp && emp.checked);
+  const rot = f.querySelector('[data-data-pagamento] span'); if (rot) rot.textContent = ent ? 'Data em que recebeu' : 'Data do pagamento';
 }
 const ajustaTipo = f => { const t = f.elements.tipo.value; f.querySelectorAll('[data-t]').forEach(e => e.classList.toggle('hide', e.dataset.t !== t)); ajustarPlano(f); horas(f); };
 function horas(f) { const h = Number(S.cfg.valor_hora), el = f.querySelector('#horas'); if (!el) return; const v = num(f.elements.valor.value); if (h > 0 && v > 0 && f.elements.tipo.value === 'gasto') { const x = v / h; el.textContent = `⏱️ Isso custa ${x < 1 ? Math.round(x * 60) + ' min' : x.toFixed(1).replace('.', ',') + ' h'} do seu trabalho`; el.classList.remove('hide'); } else el.classList.add('hide'); }
@@ -573,6 +590,7 @@ function abrirDetalhe(tabela, id) {
       ['Fonte de renda', nome(S.rendas, r.renda_id)], ['Forma de pagamento', meio(r.meio_pagamento)],
       ...(r.fixo_id ? [['Conta fixa ou assinatura', nome(S.fixos, r.fixo_id)]] : []),
       ...(r.divida_id ? [['Dívida', nome(S.dividas, r.divida_id)]] : []),
+      ...(r.emprestimo_id ? [['Empréstimo (devo devolver)', nome(S.dividas, r.emprestimo_id)]] : []),
       ...(r.vencimento_ref ? [['Vencimento de referência', data(r.vencimento_ref)]] : []),
       ...(r.estorno_de || S.est.has(r.id) ? [['Estorno', r.estorno_de ? 'Este é um estorno' : 'Lançamento estornado']] : [])
     ],
@@ -657,7 +675,7 @@ function abrirTeste(t) {
   <button class="btn">Salvar</button>${btnDel('testes', t, t && t.nome)}</form>`);
   previewMarca(w.querySelector('form'));
 }
-const mediaEnt = () => mediaMeses(m => resumo(m).ent) || sum(S.rendas, mensalDe);
+const mediaEnt = () => mediaMeses(m => resumo(m).ren) || sum(S.rendas, mensalDe);
 function pintaProj(f) {
   const c = S.pc, R = $('#projR'); if (!c || !R) return;
   const aporte = Math.max(0, num(f.elements.aporte.value)), meses = Math.max(1, Math.min(600, Math.round(+f.elements.meses.value || 12))), inf = Math.max(0, num(f.elements.inf.value));
@@ -726,7 +744,7 @@ async function exportXlsx(p = S.mes) {
       { k: 'Em contas e investimentos', v: sum(S.contas, c => c.saldo), f: 'money' }, { k: 'Em caixinhas', v: sum(S.caixinhas, c => c.guardado), f: 'money' },
       { k: 'Rendimento estimado por mês', v: rendTotal(), f: 'money', cor: 'pos' },
       { k: `Entradas · ${perLabel(p)}`, v: r.ent, f: 'money', cor: 'pos' }, { k: 'Gastos no período', v: r.sai, f: 'money', cor: 'neg' }, { k: 'Guardado no período', v: r.apo, f: 'money' },
-      { k: 'Sobra do período', v: r.ent - r.sai - r.apo, f: 'money', cor: r.ent - r.sai - r.apo >= 0 ? 'pos' : 'neg' },
+      { k: 'Sobra do período (com o que já havia nas contas)', v: sobraMes(p), f: 'money', cor: sobraMes(p) >= 0 ? 'pos' : 'neg' },
       { k: 'Dívidas a pagar', v: devendo(), f: 'money', cor: 'neg' }, { k: 'Contas e assinaturas por mês (média)', v: sum(S.fixos.filter(f => f.ativo), valorMensalFixo), f: 'money' }],
     abas: [
       { nome: 'Lançamentos', titulo: 'Lançamentos', cols: [{ h: 'Data', w: 13, f: 'date' }, { h: 'Tipo', w: 12 }, { h: 'Categoria', w: 18 }, { h: 'Descrição', w: 36 }, { h: 'Valor', w: 16, f: 'money', sinal: 1 }, { h: 'Conta', w: 20 }, { h: 'Caixinha', w: 20 }, { h: 'Pagamento', w: 18 }, { h: 'Vencimento', w: 13, f: 'date' }], rows: lancRows(p), total: { rotulo: 'Total', cols: [4] } },
@@ -780,6 +798,23 @@ async function gravarPlano(f, fd, dados, btn) {
     }
   }, recorrente ? 'Recorrência salva ✅' : 'Pagamento agendado em Dívidas ✅');
 }
+// Entrada de dinheiro emprestado: entra no saldo e cria a dívida para devolver (v1.12)
+async function gravarEmprestimo(f, fd, dados, btn) {
+  const credor = (fd.get('credor') || '').trim().slice(0, 60), ate = fd.get('devolver_ate');
+  if (!credor) return toast('Diga quem mandou o dinheiro', true);
+  if (!ate) return toast('Informe até quando preciso devolver', true);
+  if (ate < dados.data) return toast('A data de devolver não pode ser antes de receber', true);
+  const did = (f.dataset.empId ||= uid());
+  const divida = { nome: `Empréstimo de ${credor}`.slice(0, 60), tipo: 'emprestimo', credor, emoji: '🤝', foto: null, valor_total: dados.valor, parcelas: 1, pagas: 0,
+    valor_parcela: dados.valor, venc: ate, meio_pagamento: dados.meio_pagamento, conta_id: dados.conta_id };
+  const lanc = { ...dados, descricao: dados.descricao || `Empréstimo de ${credor}`.slice(0, 80), categoria: null, emprestimo_id: did };
+  await salvar(btn, async () => {
+    const salvo = await db('insert', 'dividas', { data: { ...divida, id: did } });
+    if (salvo?.repetido) await db('update', 'dividas', { id: did, data: divida });
+    await db('insert', 'lancamentos', { data: lanc });
+    await AX.subir({ lancamento_id: lanc.id }, f);
+  }, 'Empréstimo registrado 🤝 Está em Dívidas');
+}
 const A = {
   close: () => closeSheet(),
   verRegistro: el => abrirDetalhe(el.dataset.t, el.dataset.id),
@@ -800,7 +835,7 @@ const A = {
   receber: el => { const r = byId(S.rendas, el.dataset.id); abrirL('renda', null, { valor: r.valor, descricao: r.nome, renda_id: r.id }); },
   guardar: el => { const c = byId(S.caixinhas, el.dataset.id); abrirL('aporte', null, { valor: +el.dataset.v || '', descricao: 'Guardado em ' + c.nome, caixinha_id: c.id }); },
   pagarFixo: el => { const f = byId(S.fixos, el.dataset.id); if (!f) return; const ref = el.dataset.ref || dataFixo(f, hoje().slice(0, 7)); if (ref && fixoPago(f, ref.slice(0, 7))) return toast('Esta cobrança já está paga', true); abrirL('gasto', null, { valor: f.valor, descricao: f.nome, categoria: f.categoria || 'Contas fixas', fixo_id: f.id, vencimento_ref: ref, conta_id: f.conta_id, meio_pagamento: f.meio_pagamento }); },
-  pagarDivida: el => { const d = byId(S.dividas, el.dataset.id); if (!d || dQuit(d)) return; abrirL('gasto', null, { valor: parcelaAtual(d), descricao: `${d.nome} (${d.pagas + 1}/${d.parcelas})`, categoria: 'Dívidas', divida_id: d.id, vencimento_ref: dProx(d), conta_id: d.conta_id, meio_pagamento: d.meio_pagamento }); },
+  pagarDivida: el => { const d = byId(S.dividas, el.dataset.id); if (!d || dQuit(d)) return; abrirL('gasto', null, { valor: parcelaAtual(d), descricao: d.tipo === 'emprestimo' && Number(d.parcelas) === 1 ? `Devolução: ${d.nome}`.slice(0, 80) : `${d.nome} (${d.pagas + 1}/${d.parcelas})`, categoria: 'Dívidas', divida_id: d.id, vencimento_ref: dProx(d), conta_id: d.conta_id, meio_pagamento: d.meio_pagamento }); },
   cat: (el, e) => { const f = el.closest('form'); f.elements.categoria.value = el.dataset.v.replace(/^\S+\s/, ''); },
   banco: el => { const f = el.closest('form'), [em, ...n] = el.dataset.v.split(' '); f.elements.nome.value = n.join(' '); f.elements.emoji.value = em; },
   marca: el => { const f = el.closest('form'); if (!f) return; f.elements.nome.value = el.dataset.v; f.elements.foto.value = ''; f.querySelector('#rmf')?.classList.add('hide'); previewMarca(f); },
@@ -812,7 +847,7 @@ const A = {
   del: async el => {
     const t = el.dataset.t, id = el.dataset.id;
     const reversao = t === 'lancamentos' && S.lanc.find(l => l.estorno_de === id);
-    if (!await confirmar({ icone: '🗑️', titulo: `Excluir “${el.dataset.n}”?`, texto: reversao ? 'O lançamento e seu estorno serão excluídos. Os saldos serão recalculados.' : t === 'lancamentos' ? 'O lançamento será excluído e os saldos serão atualizados. Esta ação não pode ser desfeita.' : 'Este registro será excluído. Esta ação não pode ser desfeita.', ok: 'Excluir' })) return;
+    if (!await confirmar({ icone: '🗑️', titulo: `Excluir “${el.dataset.n}”?`, texto: reversao ? 'O lançamento e seu estorno serão excluídos. Os saldos serão recalculados.' : t === 'lancamentos' ? 'O lançamento será excluído e os saldos serão atualizados.' + (byId(S.lanc, id)?.emprestimo_id ? ' A dívida do empréstimo continua em Dívidas; exclua lá se não for mais devida.' : '') + ' Esta ação não pode ser desfeita.' : 'Este registro será excluído. Esta ação não pode ser desfeita.', ok: 'Excluir' })) return;
     await salvar(el, async () => {
       if (reversao) await db('delete', t, { id: reversao.id });
       await db('delete', t, { id });
@@ -866,7 +901,7 @@ const A = {
     ${c.intocavel ? campo('Digite <b>LIBERAR</b> para confirmar', '<input name="conf" autocomplete="off">') : ''}<button class="btn">Resgatar</button></form>`);
   },
   dividir: () => {
-    const ent = resumo(S.mes).ent, L = doMesCalc(S.mes);
+    const ent = resumo(S.mes).ren, L = doMesCalc(S.mes);
     if (!ent) return aviso('💰', 'Sem entradas neste mês', 'Anote as entradas do mês primeiro para eu dividir entre as caixinhas.');
     const plano = S.caixinhas.filter(c => Number(c.pct) > 0).map(c => { const ja = sum(L.filter(l => l.caixinha_id === c.id && l.tipo === 'aporte'), l => l.valor) - sum(L.filter(l => l.caixinha_id === c.id && l.tipo === 'resgate'), l => l.valor); return { c, v: Math.round((ent * c.pct / 100 - ja) * 100) / 100 }; }).filter(x => x.v > 0.01);
     if (!plano.length) return aviso('✅', 'Tudo dividido', 'As caixinhas já receberam o que cabe a elas neste mês.');
@@ -942,6 +977,7 @@ const F = {
     if (fx) dados.fixo_id = fx; if (dv) dados.divida_id = dv;
     if (f.dataset.ref) dados.vencimento_ref = f.dataset.ref;
     dados.id = (f.dataset.nid ||= uid());
+    if (tipo === 'renda' && fd.has('emprestimo')) return gravarEmprestimo(f, fd, dados, btn);
     const mesAtual = hoje().slice(0, 7), lim = Number(S.cfg.meta_mensal), conta = tipo === 'gasto' && !fx && !dv && dados.data.slice(0, 7) === mesAtual, antes = gastoLivre(mesAtual);
     await salvar(btn, async () => {
       await db('insert', 'lancamentos', { data: dados });
@@ -965,9 +1001,12 @@ const F = {
       caixinha_id: ['aporte', 'resgate'].includes(tipo) ? cx : null, meio_pagamento: fd.get('meio_pagamento') || null };
     if (!l.estorno_de && !S.est.has(l.id)) Object.assign(d, { fixo_id: fx, divida_id: dv,
       renda_id: tipo === 'renda' ? fd.get('renda_id') || null : null, vencimento_ref: fx || dv ? fd.get('vencimento_ref') || null : null });
+    if (l.emprestimo_id && tipo !== 'renda') d.emprestimo_id = null;
     const par = l.estorno_de ? byId(S.lanc, l.estorno_de) : S.lanc.find(x => x.estorno_de === l.id);
+    const emp = l.emprestimo_id && tipo === 'renda' && !l.estorno_de ? byId(S.dividas, l.emprestimo_id) : null;
     await salvar(b, async () => {
       await db('update', 'lancamentos', { id: l.id, data: d });
+      if (emp && emp.pagas === 0 && emp.parcelas === 1 && Number(emp.valor_total) !== valor) await db('update', 'dividas', { id: emp.id, data: { valor_total: valor, valor_parcela: valor } });
       if (par) await db('update', 'lancamentos', { id: par.id, data: { valor, conta_id: d.conta_id, caixinha_id: d.caixinha_id } });
       await AX.subir({ lancamento_id: l.id }, f);
     }, 'Lançamento atualizado ✅');
@@ -1052,7 +1091,7 @@ document.addEventListener('change', async e => {
   if (t.dataset && t.dataset.anx !== undefined) return AX.escolher(t);
   if (t.name === 'tipo' && t.closest('form[data-f=lanc]')) ajustaTipo(t.closest('form'));
   const lanc = t.closest('form[data-f=lanc]');
-  if (lanc && ['planejar', 'ja_pago', 'tem_teste'].includes(t.name)) ajustarPlano(lanc);
+  if (lanc && ['planejar', 'ja_pago', 'tem_teste', 'emprestimo'].includes(t.name)) ajustarPlano(lanc);
   const fixo = t.closest('form[data-f=fixo]');
   if (fixo && t.name === 'natureza') { ajustarFixo(fixo); previewMarca(fixo); }
   if (t.name === 'cdi_fonte') ajustarCdi(t.closest('form'));

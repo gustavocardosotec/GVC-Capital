@@ -1,13 +1,12 @@
 {
-  "versao": "1.11",
-  "titulo": "Controle dos dados e telas adaptáveis",
-  "descricao": "Consulte, altere e exclua seus registros com entrada automática de centavos e telas adaptáveis.",
+  "versao": "1.12",
+  "titulo": "Dinheiro emprestado e sobra correta",
+  "descricao": "Registre dinheiro emprestado como entrada e acompanhe a devolução em Dívidas. A sobra agora considera o saldo das contas.",
   "site": "gvc-capital.vercel.app",
   "notas": [
-    "👁️ Detalhes dos registros em modo de visualização",
-    "✏️ Alteração e exclusão a partir dos detalhes",
-    "🧾 Correção de lançamentos existentes em meses fechados",
-    "💰 Centavos inseridos automaticamente nos valores",
-    "📱 Telas adaptadas ao tamanho e à orientação"
+    "🤝 Entrada de dinheiro emprestado: quem mandou, valor, data e até quando devolver",
+    "💳 O empréstimo aparece em Dívidas com o nome e a data de devolução",
+    "💰 O valor entra no saldo, mas não conta como renda para dividir nas caixinhas",
+    "✨ \"Sobrou\" agora inclui o dinheiro que já estava nas contas"
   ]
 }
