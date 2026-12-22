@@ -71,7 +71,7 @@ function geral(D, K, c) {
   const dias = c.u ? c.u.dias : [];
   const graf = dias.length
     ? area([{ v: dias.map(d => d.lanc), cor: 'var(--y)' }, { v: dias.map(d => d.anx), cor: 'var(--b)' }]) + `<div class="ad-lg"><span><i style="background:var(--y)"></i>Lançamentos</span><span><i style="background:var(--b)"></i>Comprovantes</span></div>`
-    : '<p class="hint">Rode o <b>v1.9.sql</b> no Supabase para ver o gráfico dos últimos 30 dias.</p>';
+    : '<p class="hint">Rode o <b>setup.sql</b> no Supabase para ver o gráfico dos últimos 30 dias.</p>';
   const tot30 = dias.reduce((s, d) => s + d.lanc, 0), tot30a = dias.reduce((s, d) => s + d.anx, 0);
   const seg = c.ruins ? `<span class="tag bad">⚠️ ${c.ruins} ${c.ruins === 1 ? 'item' : 'itens'}</span>` : '<span class="tag ok">✅ Tudo certo</span>';
   const bk = c.dBk == null ? '<span class="tag warn">Nunca neste aparelho</span>' : c.dBk <= 31 ? `<span class="tag ok">há ${c.dBk} ${c.dBk === 1 ? 'dia' : 'dias'}</span>` : `<span class="tag bad">há ${c.dBk} dias</span>`;
@@ -105,7 +105,7 @@ function espaco(D, K, c) {
     ${cartao('Por tabela 🗂️', `<div class="ad-tbs">${tabelas}</div>`, 'ad-e2')}
     ${cartao('Comprovantes 📎', `<div class="ad-ls">${linha('Imagens guardadas', num(c.anx.n))}${linha('Tamanho médio', c.anx.media ? fmt(c.anx.media) : '—')}${linha('Maior imagem', c.anx.maior ? fmt(c.anx.maior) : '—')}${linha('Parte do banco', c.total ? pc(anx / c.total * 100) : '—')}</div>`, 'ad-e3')}
     ${cartao('Ritmo e previsão 🔮', `<div class="ad-ls">${linha('Cresceu em 30 dias', mes)}${linha('Livre agora', fmt(c.livre), 'pos')}${linha('Enche em', `<span class="tag ${c.falta < 90 ? 'bad' : c.falta < 365 ? 'warn' : 'ok'}">${quandoFalta(c.falta)}</span>`)}</div>`, 'ad-e4')}
-    ${cartao('Quem mais ocupa 🏆', quem ? `<div class="ad-ls"><div class="ad-l"><span class="ad-em">${K.esc(quem.email)}</span><b>${fmt(quem.bytes)}</b></div>${linha('Comprovantes dela', `${num(quem.anexos)} · ${fmt(quem.anexos_bytes)}`)}<p class="hint">Estimativa pelo tamanho das linhas (só números).</p></div>` : '<p class="hint">Rode o <b>v1.9.sql</b> para ver quem ocupa mais.</p>', 'ad-e5')}
+    ${cartao('Quem mais ocupa 🏆', quem ? `<div class="ad-ls"><div class="ad-l"><span class="ad-em">${K.esc(quem.email)}</span><b>${fmt(quem.bytes)}</b></div>${linha('Comprovantes dela', `${num(quem.anexos)} · ${fmt(quem.anexos_bytes)}`)}<p class="hint">Estimativa pelo tamanho das linhas (só números).</p></div>` : '<p class="hint">Rode o <b>setup.sql</b> para ver quem ocupa mais.</p>', 'ad-e5')}
   </div>`;
 }
 
@@ -164,7 +164,7 @@ function sistema(D, K, c) {
   const e = K.sis || {}, tag = (ok, t) => `<span class="tag ${ok ? 'ok' : 'warn'}">${t}</span>`;
   const ping = K.ping ? `<span class="tag ${K.ping < 500 ? 'ok' : 'warn'}">${K.ping} ms</span>` : '—';
   return `<div class="ad-sec ad-sis">
-    ${cartao('Aplicativo 📦', `<div class="ad-ls">${linha('Versão', 'v' + K.VERSAO)}${linha('Site', K.SITE)}${linha('Banco de dados', c.u ? tag(true, 'v1.9 ok') : tag(false, 'falta v1.9.sql'))}${linha('Painel carregou em', K.ms ? K.ms + ' ms' : '—')}</div><button class="btn sec" data-a="atualizar">🔄 Buscar atualização</button>`, 'ad-y1')}
+    ${cartao('Aplicativo 📦', `<div class="ad-ls">${linha('Versão', 'v' + K.VERSAO)}${linha('Site', K.SITE)}${linha('Banco de dados', c.u ? tag(true, 'v1.9 ok') : tag(false, 'falta setup.sql'))}${linha('Painel carregou em', K.ms ? K.ms + ' ms' : '—')}</div><button class="btn sec" data-a="atualizar">🔄 Buscar atualização</button>`, 'ad-y1')}
     ${cartao('Conexão 🌐', `<div class="ad-ls">${linha('Internet', tag(navigator.onLine, navigator.onLine ? 'online' : 'offline'))}${linha('Tempo de resposta', `<span data-ping>${ping}</span>`)}</div><button class="btn sec" data-a="admPing">⚡ Testar velocidade</button><p class="hint" style="padding:0">Mede o tempo de ida e volta até o servidor (3 testes).</p>`, 'ad-y2')}
     ${cartao('Este aparelho 📱', `<div class="ad-ls">${linha('Navegador usa', e.uso != null ? fmt(e.uso) : '—')}${linha('Cache offline', e.caches != null ? e.caches + ' pacote(s)' : '—')}${linha('Atualização automática', tag(!!e.sw, e.sw ? 'ativa' : 'inativa'))}${linha('Tela', `${innerWidth}×${innerHeight}`)}</div>`, 'ad-y3')}
     ${cartao('Segurança do código 🧱', `<div class="ad-ls">${linha('Chaves no app público', tag(true, 'nenhuma'))}${linha('Navegador fala com o banco', tag(true, 'nunca direto'))}${linha('Liberação do painel', '30 min')}${linha('Registro de ações', tag(true, 'ligado'))}</div>`, 'ad-y4')}
@@ -178,7 +178,7 @@ export function corpo(tab, D, K) {
   const fitas = [];
   if (c.pct >= 85) fitas.push(`<div class="ad-fita ruim">🚨 O banco está com <b>${pc(c.pct)}</b> do espaço. Faça backup e libere espaço (comprimir mais os comprovantes ajuda).</div>`);
   else if (c.pct >= 70) fitas.push(`<div class="ad-fita">⚠️ O banco já usa <b>${pc(c.pct)}</b> do espaço (${fmt(c.total)} de ${fmt(LIMITE)}).</div>`);
-  if (!D.uso) fitas.push('<div class="ad-fita info">ℹ️ Rode o <b>v1.9.sql</b> no Supabase para ver o uso total do banco, a previsão e os gráficos completos.</div>');
+  if (!D.uso) fitas.push('<div class="ad-fita info">ℹ️ Rode o <b>setup.sql</b> no Supabase para ver o uso total do banco, a previsão e os gráficos completos.</div>');
   if (c.ruins) fitas.push(`<div class="ad-fita ruim">🛡️ ${c.ruins} ${c.ruins === 1 ? 'item de segurança pede' : 'itens de segurança pedem'} atenção. <button class="lnk" data-a="admTab" data-v="seguranca">Ver</button></div>`);
   return fitas.join('') + (TELAS[tab] || geral)(D, K, c);
 }

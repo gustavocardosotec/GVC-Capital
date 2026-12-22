@@ -4,7 +4,7 @@ import { projetar, mesesAteMeta, parseCsv, lerExtrato, regrasDeTexto, regrasPara
 import { gerarXlsx } from './planilha.js';
 import { criarBanco } from './banco.js';
 import { criarAnexos } from './anexos.js';
-import { centavos, dinheiro, somarDias, taxaMensal, rendimentoPeriodo, vencimentoFixo, valorMensalFixo, parcelaAtual, saldoDivida } from './financas.mjs';
+import { valorMovimento, centavos, dinheiro, somarDias, taxaMensal, rendimentoPeriodo, vencimentoFixo, valorMensalFixo, parcelaAtual, saldoDivida } from './financas.mjs';
 import { consultarCdi, inicioConsulta, ultimaTaxa, anualizar, proximaEstimativa } from './cdi.mjs';
 import { BANCOS as CATALOGO_BANCOS, STREAMINGS, marcaPorNome } from './marcas.mjs';
 import { instalarMoedas, prepararMoedas } from './moeda.mjs';
@@ -15,7 +15,7 @@ const { versao: VERSAO, site: SITE, notas: NOTAS, titulo: TITULO, descricao: DES
 const DEF = { nome: 'Gustavo', foto: null, meta_mensal: 0, tema: 'escuro', valor_hora: null, fechado_ate: null, regras: [] };
 const S = { pronto: false, cfg: { ...DEF }, rendas: [], contas: [], caixinhas: [], lanc: [], dividas: [], fixos: [], testes: [], anexos: [], est: new Set(), ro: false, mes: hoje().slice(0, 7), filtro: 'tudo', fTipo: 'tudo' };
 const TIPOS = { conta: ['🏦', 'Conta bancária'], investimento: ['📈', 'Investimento'], renda_fixa: ['🏛️', 'Renda fixa'], bolsa: ['📊', 'Bolsa de valores'], cripto: ['🪙', 'Criptomoedas'], fundo: ['🧺', 'Fundo'], poupanca: ['🐷', 'Poupança'], cofrinho: ['🐖', 'Cofrinho'], carteira: ['👛', 'Dinheiro na carteira'], outro: ['📦', 'Outro'] };
-const DTIPOS = { parcelado: ['🛍️', 'Compra parcelada'], pagar_depois: ['⏳', 'Pagar depois'], conta: ['📄', 'Conta a pagar'], emprestimo: ['🤝', 'Empréstimo'], outro: ['📦', 'Outra dívida'] };
+const DTIPOS = { parcelado: ['🛍️', 'Compra parcelada'], pagar_depois: ['⏳', 'Pagar depois'], conta: ['📄', 'Conta a pagar'], emprestimo: ['🤝', 'Empréstimo'], fiado: ['🛒', 'Fiado'], outro: ['📦', 'Outra dívida'] };
 const FREQ = { mensal: 'por mês', semanal: 'por semana', unica: 'uma vez' };
 const BANCOS = ['💜 Nubank', '🧡 Inter', '🟠 Itaú', '🔴 Bradesco', '💙 Caixa', '💛 Banco do Brasil', '🟢 PicPay', '⚫ C6'];
 const RENDAS = ['🏭 SENAI', '🎓 Pé de meia', '💼 Salário', '💻 Freela', '🎁 Mesada'];
@@ -31,9 +31,17 @@ const arm = () => (sessionStorage.getItem('gvc.session') ? sessionStorage : loca
 const doMes = m => { if (m.includes('..')) { const [de, ate] = m.split('..'); return S.lanc.filter(l => l.data >= de && l.data <= ate); } return S.lanc.filter(l => l.data.startsWith(m)); }; // m = '2026-12', '2026', '' (tudo) ou 'de..ate'
 const doMesCalc = m => doMes(m).filter(l => l.categoria !== 'Ajuste'); // ajuste de conferência não entra nos totais
 const indexa = () => { S.est = new Set(S.lanc.filter(l => l.estorno_de).map(l => l.estorno_de)); };
-const livre = l => { const o = l.estorno_de ? byId(S.lanc, l.estorno_de) : l; return !!o && !o.fixo_id && !o.divida_id; };
+const ehEmp = l => { const o = l.estorno_de ? byId(S.lanc, l.estorno_de) : l; return !!o && (!!o.emprestimo_id || (!!o.divida_id && byId(S.dividas, o.divida_id)?.direcao === 'receber')); }; // entrada de dinheiro emprestado (ou o estorno dela)
+const livre = l => { const o = l.estorno_de ? byId(S.lanc, l.estorno_de) : l; return !!o && !o.fixo_id && !o.divida_id && !o.emprestimo_id; };
 // estorno de gasto abate o gasto; estorno de entrada abate a entrada
-const resumo = m => { const L = doMesCalc(m), t = (k, e) => sum(L.filter(l => l.tipo === k && !!l.estorno_de === e), l => l.valor); return { ent: t('renda', false) - t('gasto', true), sai: t('gasto', false) - t('renda', true), apo: sum(L.filter(l => l.tipo === 'aporte'), l => l.valor) - sum(L.filter(l => l.tipo === 'resgate'), l => l.valor) }; };
+const resumo = m => { const L = doMesCalc(m), t = (k, e) => sum(L.filter(l => l.tipo === k && !!l.estorno_de === e), l => l.valor); const emp = sum(L.filter(l => ehEmp(l) && l.tipo === 'renda' && !l.estorno_de), l => l.valor) - sum(L.filter(l => ehEmp(l) && l.tipo === 'gasto' && l.estorno_de), l => l.valor); return { emp, ent: t('renda', false) - t('gasto', true), ren: t('renda', false) - t('gasto', true) - emp, sai: t('gasto', false) - t('renda', true), apo: sum(L.filter(l => l.tipo === 'aporte'), l => l.valor) - sum(L.filter(l => l.tipo === 'resgate'), l => l.valor) }; };
+// Dinheiro que já estava nas contas no começo do período (inclui o saldo com que a conta foi criada).
+const inicioPeriodo = p => (p.includes('..') ? p.split('..')[0] : p.length === 7 ? p + '-01' : p.length === 4 ? p + '-01-01' : '');
+const abertura = p => { const ini = inicioPeriodo(p), ids = new Set(S.contas.map(c => c.id));
+  return (sum(S.contas, c => centavos(c.saldo)) - sum(S.lanc.filter(l => l.conta_id && ids.has(l.conta_id) && l.data >= ini), valorMovimento)) / 100; };
+// Sobrou = o que havia nas contas no começo + entrou − saiu − guardado (ajustes de conferência entram, pois mexem no saldo da conta)
+const sobraMes = p => { const r = resumo(p), ids = new Set(S.contas.map(c => c.id)), aj = sum(doMes(p).filter(l => l.categoria === 'Ajuste' && l.conta_id && ids.has(l.conta_id)), valorMovimento) / 100;
+  return Math.round((abertura(p) + r.ent - r.sai - r.apo + aj) * 100) / 100; };
 const gastoLivre = m => { const L = doMesCalc(m).filter(livre); return sum(L.filter(l => l.tipo === 'gasto' && !l.estorno_de), l => l.valor) - sum(L.filter(l => l.tipo === 'renda' && l.estorno_de), l => l.valor); };
 const madrugada = l => { if (!l.created_at || new Date(l.created_at).toLocaleDateString('sv') !== l.data) return false; const h = new Date(l.created_at).getHours(); return h >= 23 || h < 5; };
 const patrimonio = () => sum(S.contas, c => c.saldo) + sum(S.caixinhas, c => c.guardado);
@@ -52,7 +60,7 @@ const cdiTxt = x => {
   if (x.cdi_fonte === 'bcb') return ultimaTaxa(taxasCdi) ? `${pct(x.cdi_pct)}% do CDI · ≈ ${brl(rendMes(x))}/mês` : 'CDI do BCB indisponível';
   return Number(x.cdi_taxa) > 0 ? `${pct(x.cdi_pct)}% de CDI · ≈ ${brl(rendMes(x))}/mês` : '';
 };
-const porCat = m => { const o = {}; doMesCalc(m).forEach(l => { const k = l.categoria || 'Outros'; if (l.tipo === 'gasto' && !l.estorno_de) o[k] = (o[k] || 0) + Number(l.valor); else if (l.tipo === 'renda' && l.estorno_de) o[k] = (o[k] || 0) - Number(l.valor); }); return Object.entries(o).filter(e => e[1] > 0.005).sort((a, b) => b[1] - a[1]); };
+const porCat = m => { const o = {}; doMesCalc(m).forEach(l => { if (ehEmp(l)) return; const k = l.categoria || 'Outros'; if (l.tipo === 'gasto' && !l.estorno_de) o[k] = (o[k] || 0) + Number(l.valor); else if (l.tipo === 'renda' && l.estorno_de) o[k] = (o[k] || 0) - Number(l.valor); }); return Object.entries(o).filter(e => e[1] > 0.005).sort((a, b) => b[1] - a[1]); };
 const emojiCat = k => CATS[k] || '🏷️';
 const byId = (arr, id) => arr.find(x => x.id === id);
 const AX = criarAnexos({ S, db, esc, toast, popup, confirmar, uid, dataBR, atualizar: () => view() }); // comprovantes (v1.7)
@@ -72,10 +80,15 @@ const testesAlerta = () => [
   ...S.fixos.filter(f => assinatura(f) && f.ativo && f.fim_teste).map(f => ({ ...f, prazo: f.cancelar_ate || f.fim_teste, tipo_alerta: 'fixo' }))
 ].filter(t => diasAte(t.prazo) <= 3).sort((a, b) => a.prazo.localeCompare(b.prazo));
 const mediaMeses = (f, n = 3) => { const ms = Array.from({ length: n }, (_, i) => addMes(hoje().slice(0, 7), -i)).filter(m => doMes(m).length); return ms.length ? sum(ms, f) / ms.length : 0; };
-const dQuit = d => d.pagas >= d.parcelas;
-const dRest = saldoDivida;
+const dRec = d => d.direcao === 'receber';
+const dPagos = d => S.lanc.filter(l => l.divida_id === d.id && l.tipo === (dRec(d) ? 'renda' : 'gasto') && !l.estorno_de && !S.est.has(l.id)).sort((a, b) => b.data.localeCompare(a.data));
+const dPago = d => sum(dPagos(d), l => l.valor);
+const dQuit = d => d.pagas >= d.parcelas || !!d.quitada_em;
+const dRest = d => (dQuit(d) ? 0 : Number(d.parcelas) === 1 ? Math.max(0, dinheiro(Number(d.valor_total) - dPago(d))) : saldoDivida(d));
+const dSug = d => (Number(d.parcelas) === 1 ? dRest(d) : parcelaAtual(d));
 const dProx = d => (d.venc && !dQuit(d) ? addMesData(d.venc, d.pagas) : null);
-const devendo = () => sum(S.dividas, dRest);
+const devendo = () => sum(S.dividas.filter(d => !dRec(d)), dRest);
+const aReceber = () => sum(S.dividas.filter(dRec), dRest);
 const dataFixo = vencimentoFixo;
 const assinatura = f => f.natureza === 'assinatura';
 function pendenciaFixo(f, ate = hoje()) {
@@ -92,7 +105,7 @@ function pendenciaFixo(f, ate = hoje()) {
 function aPagar() {
   const m = hoje().slice(0, 7), fim = `${m}-31`, h = hoje(), out = [];
   S.fixos.filter(f => f.ativo).forEach(f => { const q = pendenciaFixo(f, h); if (q) out.push({ k: 'fixo', id: f.id, nome: f.nome, emoji: f.emoji || '🧾', foto: f.foto, valor: f.valor, quando: q, atrasado: q < h }); });
-  S.dividas.filter(d => !dQuit(d)).forEach(d => { const q = dProx(d); if (q && q <= fim) out.push({ k: 'divida', id: d.id, nome: `${d.nome} (${d.pagas + 1}/${d.parcelas})`, emoji: d.emoji || '💳', foto: d.foto, valor: parcelaAtual(d), quando: q, atrasado: q < h }); });
+  S.dividas.filter(d => !dRec(d) && !dQuit(d)).forEach(d => { const q = dProx(d); if (q && q <= fim) out.push({ k: 'divida', id: d.id, nome: Number(d.parcelas) > 1 ? `${d.nome} (${d.pagas + 1}/${d.parcelas})` : d.nome, emoji: d.emoji || '💳', foto: d.foto, valor: dSug(d), quando: q, atrasado: q < h }); });
   return out.sort((a, b) => (a.quando || '9') < (b.quando || '9') ? -1 : 1);
 }
 
@@ -159,7 +172,7 @@ const itemL = l => {
   const sinal = est ? '↩' : { renda: '+', gasto: '−', aporte: '→', resgate: '←' }[l.tipo];
   const cor = est ? 'mut' : l.tipo === 'renda' ? 'pos' : l.tipo === 'gasto' ? 'neg' : 'mut';
   const noite = l.tipo === 'gasto' && !est && livre(l) && madrugada(l);
-  const sub = [(l.tipo === 'aporte' || l.tipo === 'resgate') ? (cx ? cx.nome : 'Caixinha') : l.categoria, c ? c.nome : '', l.meio_pagamento ? (MEIOS[l.meio_pagamento] || MEIOS.outro)[0] : '', estd ? 'estornado' : '', noite ? '🌙 de madrugada' : '', AX.conta('lancamento', l.id) ? `📎 ${AX.conta('lancamento', l.id)}` : ''].filter(Boolean).join(' · ');
+  const sub = [(l.tipo === 'aporte' || l.tipo === 'resgate') ? (cx ? cx.nome : 'Caixinha') : l.categoria, c ? c.nome : '', l.meio_pagamento ? (MEIOS[l.meio_pagamento] || MEIOS.outro)[0] : '', estd ? 'estornado' : '', l.emprestimo_id && !est ? '🤝 empréstimo' : '', noite ? '🌙 de madrugada' : '', AX.conta('lancamento', l.id) ? `📎 ${AX.conta('lancamento', l.id)}` : ''].filter(Boolean).join(' · ');
   return `<button class="li" ${estd ? 'style="opacity:.55"' : ''} data-a="verRegistro" data-t="lancamentos" data-id="${l.id}"><span class="ic">${e}</span><span class="sp"><div class="t">${esc(l.descricao || l.categoria || 'Lançamento')}</div><div class="d">${esc(sub)}</div></span><span class="val ${cor}">${sinal} ${brl(l.valor)}</span></button>`;
 };
 const itemP = a => `<button class="li" data-a="${a.k === 'fixo' ? 'pagarFixo' : 'pagarDivida'}" data-id="${a.id}" data-ref="${a.quando || ''}"><span class="ic">${marcaFoto(a)}</span><span class="sp"><div class="t">${esc(a.nome)}</div><div class="d">${a.quando ? (a.atrasado ? '⚠️ Atrasado desde ' : 'Vence ') + dataBR(a.quando).slice(0, 5) : 'Sem dia definido'}</div></span><span class="val">${brl(a.valor)}</span></button>`;
@@ -179,7 +192,7 @@ V.home = () => {
   <div class="grid dash">
    <div class="hero c8" style="--i:1"><small>Patrimônio total</small><div class="big num" data-conta="${pat}">${brl(pat)}</div><span class="badge">📈 rendendo ~${brl(rend)} por mês</span>${dev > 0 ? `<span class="badge" style="margin-left:6px">💳 devendo ${brl(dev)}</span>` : ''}</div>
    <div class="card c4" style="--i:2"><div class="stats"><div class="stat"><small class="mut">Entrou</small><div class="v pos">${brl(r.ent)}</div></div><div class="stat"><small class="mut">Saiu</small><div class="v neg">${brl(r.sai)}</div></div></div>
-    <div style="margin-top:14px"><div class="row"><small class="mut sp">${lim > 0 ? 'Gasto livre' : 'Sobrou no mês'}</small><b class="num">${lim > 0 ? (livreM > lim ? `🚨 estourou ${brl(livreM - lim)}` : brl(lim - livreM) + ' livres') : brl(r.ent - r.sai - r.apo)}</b></div>
+    <div style="margin-top:14px"><div class="row"><small class="mut sp">${lim > 0 ? 'Gasto livre' : 'Sobrou no mês'}</small><b class="num">${lim > 0 ? (livreM > lim ? `🚨 estourou ${brl(livreM - lim)}` : brl(lim - livreM) + ' livres') : brl(sobraMes(S.mes))}</b></div>
     ${lim > 0 ? `<div style="margin-top:8px">${barra(livreM / lim * 100, livreM > lim * .9 ? 'red' : '')}</div>` : ''}</div></div>
    ${novo ? `<div class="card c12" style="--i:3"><h2>Comece por aqui 🚀</h2><div class="passo"><b>🏦</b><span class="sp">Cadastre uma conta ou investimento</span><button class="btn sm sec" data-a="novaConta">Adicionar</button></div><div class="passo"><b>💰</b><span class="sp">Cadastre uma fonte de renda</span><button class="btn sm sec" data-a="novaRenda">Adicionar</button></div><div class="passo"><b>💸</b><span class="sp">Anote seu primeiro gasto</span><button class="btn sm" data-a="novo" data-t="gasto">Anotar</button></div></div>` : `
    ${tl.length ? `<div class="card c12 alerta" style="--i:3"><h2>⏰ Confira os testes grátis</h2>${tl.map(t => `<button class="li" data-a="verRegistro" data-t="${t.tipo_alerta === 'fixo' ? 'fixos' : 'testes'}" data-id="${t.id}">${ic(t, '🎁')}<span class="sp"><div class="t">${esc(t.nome)}</div><div class="d">${diasAte(t.prazo) < 0 ? 'Prazo de cancelamento passou' : 'Cancelar até ' + dataBR(t.prazo)}</div></span><span class="val">${Number(t.valor) ? brl(t.valor) : ''}</span></button>`).join('')}</div>` : ''}
@@ -223,7 +236,7 @@ V.rendas = () => {
 };
 
 V.caixinhas = () => {
-  const ent = resumo(S.mes).ent, pcts = sum(S.caixinhas, c => c.pct), fx = sum(S.fixos.filter(f => f.ativo), valorMensalFixo);
+  const ent = resumo(S.mes).ren, pcts = sum(S.caixinhas, c => c.pct), fx = sum(S.fixos.filter(f => f.ativo), valorMensalFixo);
   const card = c => {
     const p = c.meta > 0 ? c.guardado / c.meta * 100 : 0, sug = ent * c.pct / 100, falta = Math.max(0, c.meta - c.guardado), linhas = [];
     if (c.prazo && c.meta > 0 && falta > 0) { const d = diasAte(c.prazo); linhas.push(d < 0 ? `🗓️ Prazo vencido · faltam ${brl(falta)}` : `🗓️ Até ${dataBR(c.prazo)} · faltam ${brl(falta)} · ${brl(falta / Math.max(1, Math.ceil(d / 30.44)))} por mês`); }
@@ -231,22 +244,47 @@ V.caixinhas = () => {
     return `<div class="card item"><button class="li" data-a="verRegistro" data-t="caixinhas" data-id="${c.id}">${ic(c, '🎯')}<span class="sp"><div class="t">${c.intocavel ? '🔒 ' : ''}${esc(c.nome)}</div><div class="d">${Number(c.pct)}% da renda${c.meta > 0 ? ` · meta ${brl(c.meta)}` : ''}${cdiTxt(c) ? ' · ' + cdiTxt(c) : ''}</div></span><span class="val">${brl(c.guardado)}</span></button>${c.meta > 0 ? barra(p) : ''}${linhas.map(t => `<div class="hint">${t}</div>`).join('')}<div class="acoes"><button class="btn sm sec" data-a="guardar" data-id="${c.id}" data-v="${sug.toFixed(2)}">🎯 Guardar${sug > 0 ? ' ' + brl(sug) : ''}</button>${c.guardado > 0 ? `<button class="btn sm sec" data-a="resgatar" data-id="${c.id}">↩️ Resgatar</button>` : ''}<button class="btn sm sec" data-a="projecao" data-id="${c.id}">📈 Projeção</button></div></div>`;
   };
   return `${topo('Caixinhas', 'Separe sua renda por objetivo', 1)}
-  ${S.caixinhas.length ? `<div class="card" style="margin-bottom:14px"><small class="mut">Da renda de ${mesLabel(S.mes)} (${brl(ent)}), ${Math.round(pcts)}% está separado</small>${pcts > 0 ? '<button class="btn sm" style="margin-top:10px" data-a="dividir">⚖️ Dividir a renda do mês</button>' : ''}</div>` : ''}<div class="lista2">${S.caixinhas.map(card).join('')}</div>
+  ${S.caixinhas.length ? `<div class="card" style="margin-bottom:14px"><small class="mut">Da renda de ${mesLabel(S.mes)} (${brl(ent)}, sem dinheiro emprestado), ${Math.round(pcts)}% está separado</small>${pcts > 0 ? '<button class="btn sm" style="margin-top:10px" data-a="dividir">⚖️ Dividir a renda do mês</button>' : ''}</div>` : ''}<div class="lista2">${S.caixinhas.map(card).join('')}</div>
   ${S.caixinhas.length ? '' : `<div class="card">${vazio('🎯', 'Separe dinheiro por objetivo: reserva, viagem, compra grande…')}</div>`}${addBtn('novaCaixa', 'Nova caixinha')}`;
 };
 
 V.dividas = () => {
-  const ativas = S.dividas.filter(d => !dQuit(d)), quit = S.dividas.filter(dQuit), h = hoje();
-  const card = d => { const q = dQuit(d), prox = dProx(d), atr = prox && prox < h;
-    return `<div class="card item"><button class="li" data-a="verRegistro" data-t="dividas" data-id="${d.id}">${ic(d, '💳')}<span class="sp"><div class="t">${esc(d.nome)}</div><div class="d">${DTIPOS[d.tipo][1]}${d.credor ? ' · ' + esc(d.credor) : ''}</div></span><span class="val ${q ? 'pos' : ''}">${q ? 'Quitada' : brl(dRest(d))}</span></button>
-    ${barra(d.parcelas ? d.pagas / d.parcelas * 100 : 0, 'gr')}
-    <div class="d mut" style="font-size:.8rem;padding:0 6px">${Math.min(d.pagas, d.parcelas)} de ${d.parcelas} parcelas pagas · ${brl(d.valor_parcela)} cada${prox ? ` · próxima ${dataBR(prox).slice(0, 5)}` : ''}</div>
-    <div class="acoes">${q ? '<span class="tag ok">✅ Quitada</span>' : `<button class="btn sm" data-a="pagarDivida" data-id="${d.id}">💸 Pagar parcela</button>${atr ? '<span class="tag bad">⚠️ Atrasada</span>' : ''}`}</div></div>`; };
-  return `${topo('Dívidas', devendo() > 0 ? `Falta pagar ${brl(devendo())}` : 'Tudo em dia', 1)}
-  ${ativas.length ? `<div class="lista2">${ativas.map(card).join('')}</div>` : ''}
-  ${quit.length ? `<div class="dia">Quitadas</div><div class="lista2">${quit.map(card).join('')}</div>` : ''}
-  ${S.dividas.length ? '' : `<div class="card">${vazio('💳', 'Compra parcelada, conta para pagar depois, empréstimo…<br>Anote aqui para não esquecer.')}</div>`}${addBtn('novaDivida', 'Nova dívida')}`;
+  const tab = S.divTab || 'devo', h = hoje(), ativas = S.dividas.filter(d => !dQuit(d)), quit = S.dividas.filter(dQuit);
+  const lista = tab === 'quit' ? quit : ativas.filter(d => dRec(d) === (tab === 'receber')).sort((a, b) => (dProx(a) || '9').localeCompare(dProx(b) || '9'));
+  const card = d => { const q = dQuit(d), r = dRec(d), prox = dProx(d), um = Number(d.parcelas) === 1, pagos = dPagos(d), pago = sum(pagos, l => l.valor);
+    const info = [d.data_inicio ? `📅 ${dataBR(d.data_inicio)}` : '', q ? `quitada${d.quitada_em || pagos[0] ? ' em ' + dataBR(d.quitada_em || pagos[0].data) : ''}` : prox ? `vence ${dataBR(prox)}` : 'sem vencimento',
+      !um ? `${Math.min(d.pagas, d.parcelas)}/${d.parcelas} parcelas` : !q && pago > 0 ? `${r ? 'já recebi' : 'já paguei'} ${brl(pago)}` : ''].filter(Boolean).join(' · ');
+    return `<div class="card item"><button class="li" data-a="verDivida" data-id="${d.id}">${ic(d, '💳')}<span class="sp"><div class="t">${esc(d.nome)}</div><div class="d">${d.credor ? esc(d.credor) + ' · ' : ''}${(DTIPOS[d.tipo] || DTIPOS.outro)[1]}</div></span><span class="val ${q || r ? 'pos' : ''}">${brl(q ? d.valor_total : dRest(d))}</span></button>
+    ${barra(q ? 100 : um ? pago / (Number(d.valor_total) || 1) * 100 : d.pagas / d.parcelas * 100, 'gr')}
+    <div class="d mut" style="font-size:.8rem;padding:0 6px">${info}</div>
+    <div class="acoes">${q ? '<span class="tag ok">✅ Quitada</span>' : `<button class="btn sm" data-a="pagarDivida" data-id="${d.id}">${r ? '💰 Recebi' : '💸 Paguei'}</button>${prox && prox < h ? '<span class="tag bad">⚠️ Atrasada</span>' : ''}`}</div></div>`; };
+  const aba = (k, t, n) => `<button type="button" class="${tab === k ? 'on' : ''}" data-a="divTab" data-v="${k}">${t}${n ? ` (${n})` : ''}</button>`;
+  const vazios = { devo: 'Você não deve nada a ninguém. 🎉', receber: 'Ninguém está te devendo.<br>Emprestou ou vendeu fiado? Anote aqui.', quit: 'Nada quitado ainda.' };
+  return `${topo('Dívidas', 'Empréstimos, fiado e parcelas', 1)}
+  <div class="stats"><div class="card stat"><small class="mut">💸 Eu devo</small><div class="v neg">${brl(devendo())}</div></div><div class="card stat"><small class="mut">💰 Me devem</small><div class="v pos">${brl(aReceber())}</div></div></div>
+  <div class="segb">${aba('devo', 'Eu devo', ativas.filter(d => !dRec(d)).length)}${aba('receber', 'Me devem', ativas.filter(dRec).length)}${aba('quit', 'Quitadas', quit.length)}</div>
+  ${lista.length ? `<div class="lista2">${lista.map(card).join('')}</div>` : `<div class="card">${vazio('💳', vazios[tab])}</div>`}${addBtn('novaDivida', 'Nova dívida ou empréstimo')}`;
 };
+
+function abrirDivDetalhe(d) {
+  if (!d) return;
+  const r = dRec(d), q = dQuit(d), prox = dProx(d), um = Number(d.parcelas) === 1, pagos = dPagos(d);
+  const origem = S.lanc.filter(l => l.emprestimo_id === d.id && !l.estorno_de && !S.est.has(l.id));
+  const campo_ = (k, v) => `<div class="det-campo"><small>${k}</small><strong>${esc(v)}</strong></div>`;
+  const linha = (l, txt) => { const n = (S.anexos || []).filter(a => a.lancamento_id === l.id).length;
+    return `<button type="button" class="li" data-a="verRegistro" data-t="lancamentos" data-id="${l.id}"><span class="sp"><div class="t">${txt} em ${dataBR(l.data)}</div><div class="d">${n ? `📎 ${n} comprovante${n > 1 ? 's' : ''}` : 'Toque para ver ou anexar comprovante'}</div></span><span class="val">${brl(l.valor)}</span></button>`; };
+  sheet('Detalhes', `<section class="det-body">
+    <div class="det-head">${ic(d, '💳')}<div><small class="mut">${r ? '💰 Me devem' : '💸 Eu devo'} · ${(DTIPOS[d.tipo] || DTIPOS.outro)[1]}</small><h2>${esc(d.nome)}</h2></div></div>
+    <div class="det-grid">${campo_(r ? 'Quem me deve' : 'Devo para', d.credor || 'Não informado')}${campo_(q ? 'Situação' : 'Falta', q ? '✅ Quitada' : brl(dRest(d)))}${campo_('Valor total', brl(d.valor_total))}${campo_(r ? 'Já recebi' : 'Já paguei', brl(sum(pagos, l => l.valor)))}
+    ${campo_(r ? 'Quando emprestei / vendi' : 'Quando peguei / comprei', d.data_inicio ? dataBR(d.data_inicio) : 'Não informado')}${campo_('Vencimento', q ? '—' : prox ? dataBR(prox) : 'Não informado')}${um ? '' : campo_('Parcelas', `${d.pagas} de ${d.parcelas} · ${brl(d.valor_parcela)}`)}${d.quitada_em ? campo_('Quitada em', dataBR(d.quitada_em)) : ''}</div>
+    ${d.obs ? campo_('Observação', d.obs) : ''}
+    <div class="box"><b>🧾 Histórico</b>${origem.map(l => linha(l, r ? 'Emprestei' : 'Recebi o dinheiro')).join('')}${pagos.map(l => linha(l, r ? 'Recebi' : 'Paguei')).join('')}${origem.length + pagos.length ? '' : '<p class="hint">Nenhum movimento registrado ainda.</p>'}</div>
+    ${AX.listaLeitura('divida', d.id)}
+    </section><div class="det-acoes duo">
+    ${q ? (d.quitada_em ? `<button type="button" class="btn sec" data-a="reabrirDivida" data-id="${d.id}">🔓 Reabrir</button>` : '') : `<button type="button" class="btn" data-a="pagarDivida" data-id="${d.id}">${r ? '💰 Recebi' : '💸 Paguei'}</button><button type="button" class="btn sec" data-a="quitarDivida" data-id="${d.id}">✅ Quitar sem lançar</button>`}
+    <button type="button" class="btn sec" data-a="editDivida" data-id="${d.id}">✏️ Alterar</button>${btnDel('dividas', d, d.nome)}</div>`, { detalhe: true });
+  AX.abriu($('#sheet'));
+}
 
 function cardFixo(f, m) {
   const q = dataFixo(f, m), pago = fixoPago(f, m), teste = f.fim_teste && assinatura(f);
@@ -287,9 +325,9 @@ V.assinaturas = () => {
 };
 
 V.relatorios = () => {
-  const m = S.mes, r = resumo(m), cats = porCat(m), tot = sum(cats, c => c[1]), ms = [], L = doMesCalc(m), sobra = r.ent - r.sai - r.apo;
+  const m = S.mes, r = resumo(m), cats = porCat(m), tot = sum(cats, c => c[1]), ms = [], L = doMesCalc(m), sobra = sobraMes(m);
   for (let i = 5; i >= 0; i--) { const mm = addMes(m, -i), x = resumo(mm); ms.push({ l: mesCurto(mm), a: x.ent, b: x.sai }); }
-  const orig = {}; L.filter(l => l.tipo === 'renda' && !l.estorno_de).forEach(l => { const rd = byId(S.rendas, l.renda_id), k = rd ? rd.nome : 'Outras entradas'; orig[k] = (orig[k] || 0) + Number(l.valor); });
+  const orig = {}; L.filter(l => l.tipo === 'renda' && !l.estorno_de).forEach(l => { const rd = byId(S.rendas, l.renda_id), k = l.emprestimo_id ? '🤝 Dinheiro emprestado' : rd ? rd.nome : 'Outras entradas'; orig[k] = (orig[k] || 0) + Number(l.valor); });
   const fixosPagos = sum(L.filter(l => l.tipo === 'gasto' && !l.estorno_de && !livre(l)), l => l.valor), lv = gastoLivre(m);
   const prev = [1, 2, 3].map(i => addMes(m, -i)).filter(x => doMes(x).length), n = prev.length, mL = n ? sum(prev, gastoLivre) / n : 0, mE = n ? sum(prev, x => resumo(x).ent) / n : 0;
   const vr = (a, b) => (b > 0 ? Math.round((a / b - 1) * 100) : null), vL = vr(lv, mL), vE = vr(r.ent, mE), noite = L.filter(l => l.tipo === 'gasto' && !l.estorno_de && livre(l) && madrugada(l));
@@ -359,7 +397,7 @@ V.ajustes = () => { const fe = S.cfg.fechado_ate, atual = hoje().slice(0, 7), op
 const pnOn = () => localStorage.getItem('gvc.pn') !== '0';
 V.camera = () => AX.telaCamera();
 V.painel = () => {
-  const m = hoje().slice(0, 7), r = resumo(m), pat = patrimonio(), rend = rendTotal(), lim = Number(S.cfg.meta_mensal), lv = gastoLivre(m), dev = devendo(), ap = aPagar(), cx = S.caixinhas.slice(0, 3), sobra = r.ent - r.sai - r.apo;
+  const m = hoje().slice(0, 7), r = resumo(m), pat = patrimonio(), rend = rendTotal(), lim = Number(S.cfg.meta_mensal), lv = gastoLivre(m), dev = devendo(), ap = aPagar(), cx = S.caixinhas.slice(0, 3), sobra = sobraMes(m);
   const emC = sum(S.contas, c => c.saldo), emX = sum(S.caixinhas, c => c.guardado), tp = emC + emX, ult = S.lanc.slice(0, 3);
   const em = l => (l.estorno_de ? '↩️' : l.tipo === 'gasto' ? emojiCat(l.categoria) : l.tipo === 'renda' ? '💰' : '🎯');
   const sg = l => (l.estorno_de ? '↩' : { renda: '+', gasto: '−', aporte: '→', resgate: '←' }[l.tipo]);
@@ -429,9 +467,15 @@ function abrirL(tipo, l, pre = {}) {
   <div class="valor"><span>R$</span><input name="valor" inputmode="decimal" placeholder="0,00" value="${v.valor ? String(v.valor).replace('.', ',') : ''}" aria-label="Valor" required></div><div class="hint hide" id="horas" style="text-align:center"></div>
   ${campo('Descrição', `<input name="descricao" maxlength="80" value="${esc(v.descricao || '')}" placeholder="Ex.: lanche na escola">`)}
   <div data-t="gasto">${campo('Categoria', `<input name="categoria" maxlength="40" value="${esc(v.categoria || '')}">`)}${chips(Object.keys(CATS).map(k => `${CATS[k]} ${k}`), 'cat')}</div>
-  <div data-t="renda">${campo('Fonte de renda', sel('renda_id', S.rendas, v.renda_id, '— outra —'))}</div>
+  <div data-t="renda">${campo('Fonte de renda', sel('renda_id', S.rendas, v.renda_id, '— outra —'))}
+    ${!l ? `<label class="chk"><input type="checkbox" name="emprestimo"> 🤝 É dinheiro emprestado (preciso devolver)</label>
+    <div data-emp class="box hide">${campo('Quem mandou?', '<input name="credor" maxlength="50" placeholder="Nome de quem emprestou">')}
+    ${campo('Preciso devolver até', '<input type="date" name="devolver_ate">')}
+    <p class="hint">O valor entra no saldo agora e fica em <b>Dívidas</b> com o nome e a data para devolver.</p></div>` : ''}</div>
   <div data-t="aporte">${campo('Caixinha', sel('caixinha_id', S.caixinhas, v.caixinha_id, '— escolha —'))}</div>
   ${!v.fixo_id && !v.divida_id && !l ? `<div data-t="gasto">
+    <label class="chk"><input type="checkbox" name="emprestei"> 🤝 Emprestei para alguém (vão me devolver)</label>
+    <div data-emp2 class="box hide">${campo('Para quem?', '<input name="para_quem" maxlength="50">')}${campo('Vão me pagar até', '<input type="date" name="receber_ate">')}</div>
     ${campo('Quando registrar', `<select name="planejar"><option value="agora">Já paguei</option><option value="divida">Agendar pagamento</option><option value="fixo">Conta fixa</option><option value="assinatura">Assinatura</option></select>`)}
     <div data-planos="divida fixo assinatura" class="box">
       ${campo('Primeiro vencimento', `<input type="date" name="primeiro_venc" value="${hoje()}">`)}
@@ -459,6 +503,15 @@ function ajustarPlano(f) {
   const efetivo = !gasto || p === 'agora' || (p !== 'divida' && !!f.elements.ja_pago?.checked);
   f.querySelectorAll('[data-data-pagamento], [data-comprovante]').forEach(e => e.classList.toggle('hide', !efetivo));
   if (f.elements.data) f.elements.data.disabled = !efetivo;
+  const emp = f.elements.emprestimo, ent = f.elements.tipo.value === 'renda';
+  f.querySelectorAll('[data-emp]').forEach(e => e.classList.toggle('hide', !(ent && emp && emp.checked)));
+  if (f.elements.devolver_ate) f.elements.devolver_ate.required = !!(ent && emp && emp.checked);
+  if (f.elements.credor) f.elements.credor.required = !!(ent && emp && emp.checked);
+  const em2 = gasto && !!f.elements.emprestei?.checked;
+  f.querySelectorAll('[data-emp2]').forEach(e => e.classList.toggle('hide', !em2));
+  if (f.elements.planejar) { if (em2) f.elements.planejar.value = 'agora'; f.elements.planejar.closest('.field').classList.toggle('hide', em2); }
+  if (em2) { f.querySelectorAll('[data-planos]').forEach(e => e.classList.add('hide')); f.querySelectorAll('[data-data-pagamento], [data-comprovante]').forEach(e => e.classList.remove('hide')); f.elements.data.disabled = false; }
+  const rot = f.querySelector('[data-data-pagamento] span'); if (rot) rot.textContent = ent ? 'Data em que recebi' : em2 ? 'Data em que emprestei' : 'Data em que paguei';
 }
 const ajustaTipo = f => { const t = f.elements.tipo.value; f.querySelectorAll('[data-t]').forEach(e => e.classList.toggle('hide', e.dataset.t !== t)); ajustarPlano(f); horas(f); };
 function horas(f) { const h = Number(S.cfg.valor_hora), el = f.querySelector('#horas'); if (!el) return; const v = num(f.elements.valor.value); if (h > 0 && v > 0 && f.elements.tipo.value === 'gasto') { const x = v / h; el.textContent = `⏱️ Isso custa ${x < 1 ? Math.round(x * 60) + ' min' : x.toFixed(1).replace('.', ',') + ' h'} do seu trabalho`; el.classList.remove('hide'); } else el.classList.add('hide'); }
@@ -512,16 +565,28 @@ function abrirCaixa(c) {
   ajustarCdi(w.querySelector('form'));
 }
 function abrirDivida(d) {
-  sheet(d ? 'Editar dívida' : 'Nova dívida', `<form data-f="divida" data-id="${d ? d.id : ''}" ${d ? 'data-man="1"' : ''}>${logoCampo(d && d.foto, d ? d.emoji || '💳' : '💳')}
-  ${campo('O que é?', `<input name="nome" maxlength="60" required value="${esc(d ? d.nome : '')}" placeholder="Ex.: Celular parcelado">`)}
-  ${campo('Tipo', `<select name="tipo">${Object.entries(DTIPOS).map(([k, t]) => `<option value="${k}" ${d && d.tipo === k ? 'selected' : ''}>${t[0]} ${t[1]}</option>`).join('')}</select>`)}
-  <div class="row2">${campo('Com quem?', `<input name="credor" maxlength="60" value="${esc(d && d.credor || '')}" placeholder="opcional">`)}${campo('Emoji', `<input name="emoji" maxlength="4" value="${esc(d ? d.emoji || '💳' : '💳')}">`)}</div>
-  <div class="row2">${campo('Valor total (R$)', `<input name="valor_total" inputmode="decimal" required value="${d ? String(d.valor_total).replace('.', ',') : ''}">`)}${campo('Nº de parcelas', `<input name="parcelas" type="number" min="1" max="360" required value="${d ? d.parcelas : 1}">`)}</div>
-  <div class="row2">${campo('Valor da parcela', `<input name="valor_parcela" inputmode="decimal" value="${d ? String(d.valor_parcela).replace('.', ',') : ''}">`)}${campo('Já pagas', `<input name="pagas" type="number" min="0" value="${d ? d.pagas : 0}">`)}</div>
-  ${campo('Vence em (1ª parcela ou data do pagamento)', `<input type="date" name="venc" value="${d && d.venc ? d.venc : ''}">`)}
+  const dir = d?.direcao || (S.divTab === 'receber' ? 'receber' : 'devo'), n = v => (v ? String(v).replace('.', ',') : '');
+  const w = sheet(d ? 'Editar dívida' : 'Nova dívida ou empréstimo', `<form data-f="divida" data-id="${d ? d.id : ''}" ${d ? 'data-man="1"' : ''}>
+  <div class="seg">${[['devo', '💸 Eu devo'], ['receber', '💰 Me devem']].map(x => `<label><input type="radio" name="direcao" value="${x[0]}" ${dir === x[0] ? 'checked' : ''}>${x[1]}</label>`).join('')}</div>
+  ${logoCampo(d && d.foto, d ? d.emoji || '💳' : '💳')}
+  ${campo('Tipo', `<select name="tipo">${Object.entries(DTIPOS).map(([k, t]) => `<option value="${k}" ${(d ? d.tipo : 'emprestimo') === k ? 'selected' : ''}>${t[0]} ${t[1]}</option>`).join('')}</select>`)}
+  <div data-quem>${campo('Pessoa ou loja', `<input name="credor" maxlength="60" required value="${esc(d && d.credor || '')}" placeholder="Ex.: João, mercadinho">`)}</div>
+  ${campo('O que é? (opcional)', `<input name="nome" maxlength="60" value="${esc(d ? d.nome : '')}" placeholder="Ex.: celular, compras do mês">`)}
+  <div class="row2">${campo('Valor total (R$)', `<input name="valor_total" inputmode="decimal" required value="${n(d?.valor_total)}">`)}${campo('Parcelas', `<input name="parcelas" type="number" min="1" max="360" required value="${d ? d.parcelas : 1}">`)}</div>
+  <div class="row2">${campo('Data que aconteceu', `<input type="date" name="data_inicio" value="${d ? d.data_inicio || '' : hoje()}">`)}${campo('Pagar até / 1º vencimento', `<input type="date" name="venc" value="${d && d.venc ? d.venc : ''}">`)}</div>
+  ${d ? `<div class="row2">${campo('Valor da parcela', `<input name="valor_parcela" inputmode="decimal" value="${n(d.valor_parcela)}">`)}${campo('Parcelas pagas', `<input name="pagas" type="number" min="0" value="${d.pagas}">`)}</div>` : ''}
+  ${campo('Conta usada', sel('conta_id', S.contas, d?.conta_id, '— sem conta —'))}
   ${meioCampo(d?.meio_pagamento || '')}
-  ${campo('Conta para pagar', sel('conta_id', S.contas, d?.conta_id, '— sem conta —'))}
-  <button class="btn">Salvar</button>${btnDel('dividas', d, d && d.nome)}</form>`);
+  ${d ? '' : `<div data-mover class="box"><label class="chk"><input type="checkbox" name="mover"> <span data-mover-txt></span></label><p class="hint">Marque só se o dinheiro mudou de conta agora e você ainda não lançou no Extrato.</p></div>`}
+  ${AX.caixa('divida', d ? d.id : '')}
+  ${campo('Observação', `<textarea name="obs" maxlength="300" rows="2">${esc(d?.obs || '')}</textarea>`)}
+  ${campo('Emoji', `<input name="emoji" maxlength="4" value="${esc(d ? d.emoji || '💳' : '💳')}">`)}
+  <button class="btn">Salvar</button></form>`);
+  const f = w.querySelector('form');
+  const ajusta = () => { const box = f.querySelector('[data-mover]'); if (!box) return;
+    box.classList.toggle('hide', f.elements.tipo.value !== 'emprestimo');
+    f.querySelector('[data-mover-txt]').textContent = f.elements.direcao.value === 'receber' ? 'Descontar da minha conta (emprestei agora)' : 'Somar na minha conta (recebi agora)'; };
+  f.addEventListener('change', ajusta); ajusta(); AX.abriu(w);
 }
 function abrirFixo(f, natureza = 'conta') {
   const n = f?.natureza || natureza, ass = n === 'assinatura';
@@ -573,6 +638,7 @@ function abrirDetalhe(tabela, id) {
       ['Fonte de renda', nome(S.rendas, r.renda_id)], ['Forma de pagamento', meio(r.meio_pagamento)],
       ...(r.fixo_id ? [['Conta fixa ou assinatura', nome(S.fixos, r.fixo_id)]] : []),
       ...(r.divida_id ? [['Dívida', nome(S.dividas, r.divida_id)]] : []),
+      ...(r.emprestimo_id ? [['Empréstimo ligado', nome(S.dividas, r.emprestimo_id)]] : []),
       ...(r.vencimento_ref ? [['Vencimento de referência', data(r.vencimento_ref)]] : []),
       ...(r.estorno_de || S.est.has(r.id) ? [['Estorno', r.estorno_de ? 'Este é um estorno' : 'Lançamento estornado']] : [])
     ],
@@ -592,7 +658,7 @@ function abrirDetalhe(tabela, id) {
       ['Percentual do CDI', pct(r.cdi_pct || 0) + '%']
     ],
     dividas: () => [
-      ['Nome', r.nome], ['Tipo', (DTIPOS[r.tipo] || DTIPOS.outro)[1]], ['Credor', r.credor],
+      ['Nome', r.nome], ['Tipo', (DTIPOS[r.tipo] || DTIPOS.outro)[1]], ['Pessoa', r.credor],
       ['Valor total', dinheiro(r.valor_total)], ['Valor da parcela', dinheiro(r.valor_parcela)],
       ['Parcelas pagas', r.pagas + ' de ' + r.parcelas], ['Vencimento', data(r.venc)],
       ['Forma de pagamento', meio(r.meio_pagamento)], ['Conta', nome(S.contas, r.conta_id)]
@@ -657,7 +723,7 @@ function abrirTeste(t) {
   <button class="btn">Salvar</button>${btnDel('testes', t, t && t.nome)}</form>`);
   previewMarca(w.querySelector('form'));
 }
-const mediaEnt = () => mediaMeses(m => resumo(m).ent) || sum(S.rendas, mensalDe);
+const mediaEnt = () => mediaMeses(m => resumo(m).ren) || sum(S.rendas, mensalDe);
 function pintaProj(f) {
   const c = S.pc, R = $('#projR'); if (!c || !R) return;
   const aporte = Math.max(0, num(f.elements.aporte.value)), meses = Math.max(1, Math.min(600, Math.round(+f.elements.meses.value || 12))), inf = Math.max(0, num(f.elements.inf.value));
@@ -726,16 +792,16 @@ async function exportXlsx(p = S.mes) {
       { k: 'Em contas e investimentos', v: sum(S.contas, c => c.saldo), f: 'money' }, { k: 'Em caixinhas', v: sum(S.caixinhas, c => c.guardado), f: 'money' },
       { k: 'Rendimento estimado por mês', v: rendTotal(), f: 'money', cor: 'pos' },
       { k: `Entradas · ${perLabel(p)}`, v: r.ent, f: 'money', cor: 'pos' }, { k: 'Gastos no período', v: r.sai, f: 'money', cor: 'neg' }, { k: 'Guardado no período', v: r.apo, f: 'money' },
-      { k: 'Sobra do período', v: r.ent - r.sai - r.apo, f: 'money', cor: r.ent - r.sai - r.apo >= 0 ? 'pos' : 'neg' },
-      { k: 'Dívidas a pagar', v: devendo(), f: 'money', cor: 'neg' }, { k: 'Contas e assinaturas por mês (média)', v: sum(S.fixos.filter(f => f.ativo), valorMensalFixo), f: 'money' }],
+      { k: 'Sobra do período (com o que já havia nas contas)', v: sobraMes(p), f: 'money', cor: sobraMes(p) >= 0 ? 'pos' : 'neg' },
+      { k: 'Dívidas a pagar', v: devendo(), f: 'money', cor: 'neg' }, { k: 'A receber (me devem)', v: aReceber(), f: 'money', cor: 'pos' }, { k: 'Contas e assinaturas por mês (média)', v: sum(S.fixos.filter(f => f.ativo), valorMensalFixo), f: 'money' }],
     abas: [
       { nome: 'Lançamentos', titulo: 'Lançamentos', cols: [{ h: 'Data', w: 13, f: 'date' }, { h: 'Tipo', w: 12 }, { h: 'Categoria', w: 18 }, { h: 'Descrição', w: 36 }, { h: 'Valor', w: 16, f: 'money', sinal: 1 }, { h: 'Conta', w: 20 }, { h: 'Caixinha', w: 20 }, { h: 'Pagamento', w: 18 }, { h: 'Vencimento', w: 13, f: 'date' }], rows: lancRows(p), total: { rotulo: 'Total', cols: [4] } },
-      { nome: 'Por mês', titulo: 'Resumo por mês', cols: [{ h: 'Mês', w: 20 }, { h: 'Entradas', w: 16, f: 'money' }, { h: 'Gastos', w: 16, f: 'money' }, { h: 'Guardado', w: 16, f: 'money' }, { h: 'Sobra', w: 16, f: 'money', sinal: 1 }], rows: meses.map(x => { const y = resumo(x); return [mesLabel(x), y.ent, y.sai, y.apo, y.ent - y.sai - y.apo]; }), total: { rotulo: 'Total', cols: [1, 2, 3, 4] } },
+      { nome: 'Por mês', titulo: 'Resumo por mês', cols: [{ h: 'Mês', w: 20 }, { h: 'Entradas', w: 16, f: 'money' }, { h: 'Gastos', w: 16, f: 'money' }, { h: 'Guardado', w: 16, f: 'money' }, { h: 'Fluxo do mês', w: 16, f: 'money', sinal: 1 }], rows: meses.map(x => { const y = resumo(x); return [mesLabel(x), y.ent, y.sai, y.apo, y.ent - y.sai - y.apo]; }), total: { rotulo: 'Total', cols: [1, 2, 3, 4] } },
       { nome: 'Categorias', titulo: `Gastos por categoria · ${perLabel(p)}`, cols: [{ h: 'Categoria', w: 24 }, { h: 'Gasto', w: 16, f: 'money' }, { h: '% do total', w: 14, f: 'pct' }], rows: cats.map(c => [c[0], c[1], tot ? c[1] / tot * 100 : 0]), total: { rotulo: 'Total', cols: [1] } },
       { nome: 'Contas e investimentos', titulo: 'Contas e investimentos', cols: [{ h: 'Nome', w: 26 }, { h: 'Tipo', w: 22 }, { h: 'Saldo', w: 16, f: 'money' }, { h: 'CDI (%)', w: 11, f: 'pct' }, { h: 'Por', w: 8 }, { h: '% do CDI', w: 11, f: 'pct' }, { h: 'Rende/mês (est.)', w: 18, f: 'money' }], rows: S.contas.map(c => [c.nome, (TIPOS[c.tipo] || TIPOS.outro)[1], Number(c.saldo), Number(c.cdi_taxa), c.cdi_periodo === 'mes' ? 'mês' : 'ano', Number(c.cdi_pct), rendMes(c)]), total: { rotulo: 'Total', cols: [2, 6] } },
       { nome: 'Caixinhas', titulo: 'Caixinhas', cols: [{ h: 'Nome', w: 24 }, { h: '% da renda', w: 12, f: 'pct' }, { h: 'Meta', w: 16, f: 'money' }, { h: 'Guardado', w: 16, f: 'money' }, { h: 'Progresso', w: 12, f: 'pct' }, { h: 'Rende/mês (est.)', w: 18, f: 'money' }], rows: S.caixinhas.map(c => [c.nome, Number(c.pct), Number(c.meta), Number(c.guardado), c.meta > 0 ? c.guardado / c.meta * 100 : 0, rendMes(c)]), total: { rotulo: 'Total', cols: [2, 3, 5] } },
       { nome: 'Rendas', titulo: 'Fontes de renda', cols: [{ h: 'Nome', w: 24 }, { h: 'Valor', w: 16, f: 'money' }, { h: 'Frequência', w: 14 }, { h: 'Dia', w: 8, f: 'int' }, { h: 'Ativa', w: 10 }], rows: S.rendas.map(x => [x.nome, Number(x.valor), FREQ[x.frequencia], x.dia || '', x.ativa ? 'Sim' : 'Não']) },
-      { nome: 'Dívidas', titulo: 'Dívidas', cols: [{ h: 'Nome', w: 26 }, { h: 'Tipo', w: 18 }, { h: 'Com quem', w: 18 }, { h: 'Total', w: 15, f: 'money' }, { h: 'Parcelas', w: 10, f: 'int' }, { h: 'Pagas', w: 9, f: 'int' }, { h: 'Parcela', w: 14, f: 'money' }, { h: 'Falta pagar', w: 15, f: 'money' }, { h: 'Próx. venc.', w: 13, f: 'date' }, { h: 'Situação', w: 12 }], rows: S.dividas.map(d => [d.nome, DTIPOS[d.tipo][1], d.credor || '', Number(d.valor_total), d.parcelas, d.pagas, Number(d.valor_parcela), dRest(d), dProx(d) || '', dQuit(d) ? 'Quitada' : 'Em aberto']), total: { rotulo: 'Total', cols: [3, 7] } },
+      { nome: 'Dívidas', titulo: 'Dívidas', cols: [{ h: 'Nome', w: 26 }, { h: 'Tipo', w: 18 }, { h: 'Com quem', w: 18 }, { h: 'Sentido', w: 11 }, { h: 'Data', w: 13, f: 'date' }, { h: 'Total', w: 15, f: 'money' }, { h: 'Parcelas', w: 10, f: 'int' }, { h: 'Pagas', w: 9, f: 'int' }, { h: 'Parcela', w: 14, f: 'money' }, { h: 'Falta', w: 15, f: 'money' }, { h: 'Próx. venc.', w: 13, f: 'date' }, { h: 'Situação', w: 12 }], rows: S.dividas.map(d => [d.nome, DTIPOS[d.tipo][1], d.credor || '', dRec(d) ? 'Me devem' : 'Eu devo', d.data_inicio || '', Number(d.valor_total), d.parcelas, d.pagas, Number(d.valor_parcela), dRest(d), dProx(d) || '', dQuit(d) ? 'Quitada' : 'Em aberto']), total: { rotulo: 'Total', cols: [5, 9] } },
       { nome: 'Gastos fixos', titulo: 'Gastos fixos', cols: [{ h: 'Nome', w: 26 }, { h: 'Valor', w: 15, f: 'money' }, { h: 'Dia', w: 8, f: 'int' }, { h: 'Categoria', w: 18 }, { h: 'Ativo', w: 9 }, { h: `Pago em ${mesCurto(mref)}`, w: 14 }], rows: S.fixos.filter(f => !assinatura(f)).map(f => [f.nome, Number(f.valor), f.dia || '', f.categoria || '', f.ativo ? 'Sim' : 'Não', fixoPago(f, mref) ? 'Pago' : 'Pendente']), total: { rotulo: 'Total', cols: [1] } },
       { nome: 'Assinaturas', titulo: 'Assinaturas', cols: [{ h: 'Nome', w: 26 }, { h: 'Valor', w: 15, f: 'money' }, { h: 'Repetição', w: 12 }, { h: 'Início', w: 13, f: 'date' }, { h: 'Fim do teste', w: 13, f: 'date' }, { h: 'Cancelar até', w: 13, f: 'date' }, { h: 'Ativa', w: 9 }], rows: S.fixos.filter(assinatura).map(f => [f.nome, Number(f.valor), f.frequencia === 'anual' ? 'Anual' : 'Mensal', f.contratado_em || f.inicio || '', f.fim_teste || '', f.cancelar_ate || '', f.ativo ? 'Sim' : 'Não']) }
     ]
@@ -780,6 +846,43 @@ async function gravarPlano(f, fd, dados, btn) {
     }
   }, recorrente ? 'Recorrência salva ✅' : 'Pagamento agendado em Dívidas ✅');
 }
+// Entrada de dinheiro emprestado: entra no saldo e cria a dívida para devolver (v1.12)
+// Confere antes de criar a dívida: o banco recusa lançamento em mês fechado e a dívida ficaria sozinha.
+const mesFechado = data => !!S.cfg.fechado_ate && data.slice(0, 7) <= S.cfg.fechado_ate;
+const AVISO_FECHADO = 'Esse mês está fechado. Reabra em Ajustes ou mude a data.';
+async function gravarEmprestei(f, fd, dados, btn) {
+  if (mesFechado(dados.data)) return toast(AVISO_FECHADO, true);
+  const credor = (fd.get('para_quem') || '').trim().slice(0, 60), venc = fd.get('receber_ate') || null;
+  if (!credor) return toast('Diga para quem emprestou', true);
+  if (venc && venc < dados.data) return toast('O prazo não pode ser antes do empréstimo', true);
+  const did = (f.dataset.empId ||= uid());
+  const divida = { nome: `Empréstimo · ${credor}`.slice(0, 60), tipo: 'emprestimo', direcao: 'receber', credor, emoji: '🤝', foto: null, valor_total: dados.valor, parcelas: 1, pagas: 0,
+    valor_parcela: dados.valor, data_inicio: dados.data, venc, meio_pagamento: dados.meio_pagamento, conta_id: dados.conta_id };
+  const lanc = { ...dados, descricao: dados.descricao || `Emprestei para ${credor}`.slice(0, 80), categoria: 'Empréstimo concedido', emprestimo_id: did };
+  await salvar(btn, async () => {
+    const salvo = await db('insert', 'dividas', { data: { ...divida, id: did } });
+    if (salvo?.repetido) await db('update', 'dividas', { id: did, data: divida });
+    await db('insert', 'lancamentos', { data: lanc });
+    await AX.subir({ lancamento_id: lanc.id }, f);
+  }, 'Anotado em Me devem 🤝');
+}
+async function gravarEmprestimo(f, fd, dados, btn) {
+  if (mesFechado(dados.data)) return toast(AVISO_FECHADO, true);
+  const credor = (fd.get('credor') || '').trim().slice(0, 60), ate = fd.get('devolver_ate');
+  if (!credor) return toast('Diga quem mandou o dinheiro', true);
+  if (!ate) return toast('Informe até quando preciso devolver', true);
+  if (ate < dados.data) return toast('A data de devolver não pode ser antes de receber', true);
+  const did = (f.dataset.empId ||= uid());
+  const divida = { data_inicio: dados.data, nome: `Empréstimo de ${credor}`.slice(0, 60), tipo: 'emprestimo', credor, emoji: '🤝', foto: null, valor_total: dados.valor, parcelas: 1, pagas: 0,
+    valor_parcela: dados.valor, venc: ate, meio_pagamento: dados.meio_pagamento, conta_id: dados.conta_id };
+  const lanc = { ...dados, descricao: dados.descricao || `Empréstimo de ${credor}`.slice(0, 80), categoria: null, emprestimo_id: did };
+  await salvar(btn, async () => {
+    const salvo = await db('insert', 'dividas', { data: { ...divida, id: did } });
+    if (salvo?.repetido) await db('update', 'dividas', { id: did, data: divida });
+    await db('insert', 'lancamentos', { data: lanc });
+    await AX.subir({ lancamento_id: lanc.id }, f);
+  }, 'Empréstimo registrado 🤝 Está em Dívidas');
+}
 const A = {
   close: () => closeSheet(),
   verRegistro: el => abrirDetalhe(el.dataset.t, el.dataset.id),
@@ -800,7 +903,14 @@ const A = {
   receber: el => { const r = byId(S.rendas, el.dataset.id); abrirL('renda', null, { valor: r.valor, descricao: r.nome, renda_id: r.id }); },
   guardar: el => { const c = byId(S.caixinhas, el.dataset.id); abrirL('aporte', null, { valor: +el.dataset.v || '', descricao: 'Guardado em ' + c.nome, caixinha_id: c.id }); },
   pagarFixo: el => { const f = byId(S.fixos, el.dataset.id); if (!f) return; const ref = el.dataset.ref || dataFixo(f, hoje().slice(0, 7)); if (ref && fixoPago(f, ref.slice(0, 7))) return toast('Esta cobrança já está paga', true); abrirL('gasto', null, { valor: f.valor, descricao: f.nome, categoria: f.categoria || 'Contas fixas', fixo_id: f.id, vencimento_ref: ref, conta_id: f.conta_id, meio_pagamento: f.meio_pagamento }); },
-  pagarDivida: el => { const d = byId(S.dividas, el.dataset.id); if (!d || dQuit(d)) return; abrirL('gasto', null, { valor: parcelaAtual(d), descricao: `${d.nome} (${d.pagas + 1}/${d.parcelas})`, categoria: 'Dívidas', divida_id: d.id, vencimento_ref: dProx(d), conta_id: d.conta_id, meio_pagamento: d.meio_pagamento }); },
+  pagarDivida: el => { const d = byId(S.dividas, el.dataset.id); if (!d || dQuit(d)) return; const r = dRec(d), um = Number(d.parcelas) === 1;
+    abrirL(r ? 'renda' : 'gasto', null, { valor: dSug(d), descricao: `${r ? 'Recebido' : 'Pagamento'}: ${d.nome}${um ? '' : ` (${d.pagas + 1}/${d.parcelas})`}`.slice(0, 80), categoria: r ? '' : 'Dívidas', divida_id: d.id, vencimento_ref: dProx(d), conta_id: d.conta_id, meio_pagamento: d.meio_pagamento }); },
+  verDivida: el => abrirDivDetalhe(byId(S.dividas, el.dataset.id)),
+  divTab: el => { S.divTab = el.dataset.v; view(); },
+  quitarDivida: async el => { const d = byId(S.dividas, el.dataset.id); if (!d) return;
+    if (!await confirmar({ icone: '✅', titulo: 'Marcar como quitada?', texto: 'Serve para acerto, desconto ou perdão. Nenhum valor entra ou sai das contas. A data de hoje fica registrada.', ok: 'Quitar', perigo: false })) return;
+    await salvar(el, () => db('update', 'dividas', { id: d.id, data: { quitada_em: hoje() } }), 'Quitada ✅'); },
+  reabrirDivida: async el => { await salvar(el, () => db('update', 'dividas', { id: el.dataset.id, data: { quitada_em: null } }), 'Reaberta'); },
   cat: (el, e) => { const f = el.closest('form'); f.elements.categoria.value = el.dataset.v.replace(/^\S+\s/, ''); },
   banco: el => { const f = el.closest('form'), [em, ...n] = el.dataset.v.split(' '); f.elements.nome.value = n.join(' '); f.elements.emoji.value = em; },
   marca: el => { const f = el.closest('form'); if (!f) return; f.elements.nome.value = el.dataset.v; f.elements.foto.value = ''; f.querySelector('#rmf')?.classList.add('hide'); previewMarca(f); },
@@ -812,7 +922,7 @@ const A = {
   del: async el => {
     const t = el.dataset.t, id = el.dataset.id;
     const reversao = t === 'lancamentos' && S.lanc.find(l => l.estorno_de === id);
-    if (!await confirmar({ icone: '🗑️', titulo: `Excluir “${el.dataset.n}”?`, texto: reversao ? 'O lançamento e seu estorno serão excluídos. Os saldos serão recalculados.' : t === 'lancamentos' ? 'O lançamento será excluído e os saldos serão atualizados. Esta ação não pode ser desfeita.' : 'Este registro será excluído. Esta ação não pode ser desfeita.', ok: 'Excluir' })) return;
+    if (!await confirmar({ icone: '🗑️', titulo: `Excluir “${el.dataset.n}”?`, texto: reversao ? 'O lançamento e seu estorno serão excluídos. Os saldos serão recalculados.' : t === 'lancamentos' ? 'O lançamento será excluído e os saldos serão atualizados.' + (byId(S.lanc, id)?.emprestimo_id ? ' A dívida do empréstimo continua em Dívidas; exclua lá se não for mais devida.' : '') + ' Esta ação não pode ser desfeita.' : t === 'dividas' && S.lanc.some(l => l.divida_id === id || l.emprestimo_id === id) ? 'A dívida e os comprovantes dela serão excluídos. Os lançamentos continuam no Extrato e passam a contar como entradas e gastos comuns. O saldo não muda.' : 'Este registro será excluído. Esta ação não pode ser desfeita.', ok: 'Excluir' })) return;
     await salvar(el, async () => {
       if (reversao) await db('delete', t, { id: reversao.id });
       await db('delete', t, { id });
@@ -866,7 +976,7 @@ const A = {
     ${c.intocavel ? campo('Digite <b>LIBERAR</b> para confirmar', '<input name="conf" autocomplete="off">') : ''}<button class="btn">Resgatar</button></form>`);
   },
   dividir: () => {
-    const ent = resumo(S.mes).ent, L = doMesCalc(S.mes);
+    const ent = resumo(S.mes).ren, L = doMesCalc(S.mes);
     if (!ent) return aviso('💰', 'Sem entradas neste mês', 'Anote as entradas do mês primeiro para eu dividir entre as caixinhas.');
     const plano = S.caixinhas.filter(c => Number(c.pct) > 0).map(c => { const ja = sum(L.filter(l => l.caixinha_id === c.id && l.tipo === 'aporte'), l => l.valor) - sum(L.filter(l => l.caixinha_id === c.id && l.tipo === 'resgate'), l => l.valor); return { c, v: Math.round((ent * c.pct / 100 - ja) * 100) / 100 }; }).filter(x => x.v > 0.01);
     if (!plano.length) return aviso('✅', 'Tudo dividido', 'As caixinhas já receberam o que cabe a elas neste mês.');
@@ -909,7 +1019,7 @@ const A = {
     try { await db('wipe', undefined, { senha: v.s }); BK.registrar('apagar_minha'); await carregar(); view(); await aviso('✅', 'Dados apagados', 'Sua conta continua ativa, só que vazia.'); } catch (e) { falha(e); }
   }
 };
-const MUT = new Set(['novo', 'editL', 'novaConta', 'editConta', 'novaRenda', 'editRenda', 'novaCaixa', 'editCaixa', 'novaDivida', 'editDivida', 'novoFixo', 'editFixo', 'novaAssinatura', 'novoTeste', 'editTeste', 'receber', 'guardar', 'resgatar', 'dividir', 'pagarFixo', 'pagarDivida', 'estornar', 'del', 'cancelarTeste', 'cancelarAssinatura', 'anxRm', 'anxDel', 'anxCel', 'importar', 'conferir', 'fechar', 'reabrir', 'wipe']);
+const MUT = new Set(['novo', 'editL', 'novaConta', 'editConta', 'novaRenda', 'editRenda', 'novaCaixa', 'editCaixa', 'novaDivida', 'editDivida', 'quitarDivida', 'reabrirDivida', 'novoFixo', 'editFixo', 'novaAssinatura', 'novoTeste', 'editTeste', 'receber', 'guardar', 'resgatar', 'dividir', 'pagarFixo', 'pagarDivida', 'estornar', 'del', 'cancelarTeste', 'cancelarAssinatura', 'anxRm', 'anxDel', 'anxCel', 'importar', 'conferir', 'fechar', 'reabrir', 'wipe']);
 const BK = criarBanco({ S, $, esc, toast, popup, aviso, confirmar, hoje, dataBR, mesLabel, addMes, view, rota: () => rota(), carregar, falha, topo, campo, baixar, VERSAO });
 Object.assign(V, BK.V); Object.assign(A, BK.A); BK.MUT.forEach(k => MUT.add(k));
 document.addEventListener('click', async e => {
@@ -937,11 +1047,17 @@ const F = {
     if (tipo === 'aporte' && !dados.caixinha_id) return toast('Escolha a caixinha', true);
     if (tipo === 'gasto' && fd.get('planejar') && fd.get('planejar') !== 'agora') return gravarPlano(f, fd, dados, btn);
     const fx = f.dataset.fixo, dv = f.dataset.divida;
+    if (dv && tipo !== (byId(S.dividas, dv)?.direcao === 'receber' ? 'renda' : 'gasto')) return toast('Mantenha o tipo do pagamento desta dívida', true);
+    if (tipo === 'gasto' && fd.has('emprestei')) return gravarEmprestei(f, fd, { ...dados, id: (f.dataset.nid ||= uid()) }, btn);
     const dup = S.lanc.some(x => !x.estorno_de && !S.est.has(x.id) && x.tipo === tipo && Number(x.valor) === valor && x.data === dados.data && (x.categoria || '') === (dados.categoria || '') && (x.conta_id || null) === dados.conta_id);
     if (dup && !f.dataset.nid && !await confirmar({ icone: '👯', titulo: 'Parece duplicado', texto: 'Já existe um lançamento igual neste dia. Lançar mesmo assim?', ok: 'Lançar mesmo assim', perigo: false })) return;
+    const div = dv && byId(S.dividas, dv);
+    if (div && !f.dataset.nid && Number(div.parcelas) === 1 && !dQuit(div) && valor > dRest(div) + 0.005
+      && !await confirmar({ icone: '⚠️', titulo: 'Valor maior que o restante', texto: `Faltam ${brl(dRest(div))} nesta dívida. Lançar ${brl(valor)} mesmo assim?`, ok: 'Lançar mesmo assim', perigo: false })) return;
     if (fx) dados.fixo_id = fx; if (dv) dados.divida_id = dv;
     if (f.dataset.ref) dados.vencimento_ref = f.dataset.ref;
     dados.id = (f.dataset.nid ||= uid());
+    if (tipo === 'renda' && fd.has('emprestimo')) return gravarEmprestimo(f, fd, dados, btn);
     const mesAtual = hoje().slice(0, 7), lim = Number(S.cfg.meta_mensal), conta = tipo === 'gasto' && !fx && !dv && dados.data.slice(0, 7) === mesAtual, antes = gastoLivre(mesAtual);
     await salvar(btn, async () => {
       await db('insert', 'lancamentos', { data: dados });
@@ -959,15 +1075,19 @@ const F = {
     const tipo = fd.get('tipo') || l.tipo, cx = fd.get('caixinha_id') || null;
     if (['aporte', 'resgate'].includes(tipo) && !cx) return toast('Escolha a caixinha', true);
     const fx = fd.get('fixo_id') || null, dv = fd.get('divida_id') || null;
-    if ((fx && dv) || ((fx || dv) && tipo !== 'gasto')) return toast('Escolha apenas uma conta fixa ou dívida para um gasto', true);
+    const dvr = dv && byId(S.dividas, dv)?.direcao === 'receber';
+    if ((fx && dv) || (fx && tipo !== 'gasto') || (dv && tipo !== (dvr ? 'renda' : 'gasto'))) return toast('Dívida que devo é paga com gasto; o que me devem é recebido como entrada', true);
     const d = { tipo, valor, data: fd.get('data'), descricao: (fd.get('descricao') || '').trim() || null,
       categoria: (fd.get('categoria') || '').trim() || null, conta_id: fd.get('conta_id') || null,
       caixinha_id: ['aporte', 'resgate'].includes(tipo) ? cx : null, meio_pagamento: fd.get('meio_pagamento') || null };
     if (!l.estorno_de && !S.est.has(l.id)) Object.assign(d, { fixo_id: fx, divida_id: dv,
       renda_id: tipo === 'renda' ? fd.get('renda_id') || null : null, vencimento_ref: fx || dv ? fd.get('vencimento_ref') || null : null });
+    if (l.emprestimo_id && tipo !== l.tipo) d.emprestimo_id = null;
     const par = l.estorno_de ? byId(S.lanc, l.estorno_de) : S.lanc.find(x => x.estorno_de === l.id);
+    const emp = l.emprestimo_id && tipo === l.tipo && !l.estorno_de ? byId(S.dividas, l.emprestimo_id) : null;
     await salvar(b, async () => {
       await db('update', 'lancamentos', { id: l.id, data: d });
+      if (emp && emp.pagas === 0 && emp.parcelas === 1 && Number(emp.valor_total) !== valor) await db('update', 'dividas', { id: emp.id, data: { valor_total: valor, valor_parcela: valor } });
       if (par) await db('update', 'lancamentos', { id: par.id, data: { valor, conta_id: d.conta_id, caixinha_id: d.caixinha_id } });
       await AX.subir({ lancamento_id: l.id }, f);
     }, 'Lançamento atualizado ✅');
@@ -1017,10 +1137,33 @@ const F = {
     return item(b, 'contas', f, { nome: fd.get('nome').trim(), tipo: fd.get('tipo'), emoji: fd.get('emoji') || '🏦', saldo: num(fd.get('saldo')), foto: fotoVal(fd), ...lerCdi(fd) }, 'Conta salva ✅'); },
   renda: (f, b) => { const fd = new FormData(f); return item(b, 'rendas', f, { nome: fd.get('nome').trim(), valor: num(fd.get('valor')), emoji: fd.get('emoji') || '💼', frequencia: fd.get('frequencia'), dia: fd.get('dia') ? +fd.get('dia') : null, ativa: !!fd.get('ativa'), foto: fotoVal(fd) }, 'Renda salva ✅', id => AX.subir({ renda_id: id }, f)); },
   caixa: (f, b) => { const fd = new FormData(f); return item(b, 'caixinhas', f, { nome: fd.get('nome').trim(), pct: Math.min(100, num(fd.get('pct'))), emoji: fd.get('emoji') || '🎯', meta: num(fd.get('meta')), guardado: num(fd.get('guardado')), prazo: fd.get('prazo') || null, intocavel: !!fd.get('intocavel'), reserva: !!fd.get('reserva'), foto: fotoVal(fd), ...lerCdi(fd) }, 'Caixinha salva ✅'); },
-  divida: (f, b) => {
-    const fd = new FormData(f), total = num(fd.get('valor_total')), par = Math.max(1, Math.min(360, +fd.get('parcelas') || 1));
-    if (centavos(total) < par) return toast('O valor precisa cobrir ao menos um centavo por parcela', true);
-    return item(b, 'dividas', f, { nome: fd.get('nome').trim(), tipo: fd.get('tipo'), credor: (fd.get('credor') || '').trim() || null, emoji: fd.get('emoji') || '💳', valor_total: total, parcelas: par, pagas: Math.min(par, Math.max(0, +fd.get('pagas') || 0)), valor_parcela: num(fd.get('valor_parcela')) || +(total / par).toFixed(2), venc: fd.get('venc') || null, foto: fotoVal(fd), meio_pagamento: fd.get('meio_pagamento') || null, conta_id: fd.get('conta_id') || null }, 'Dívida salva ✅');
+  divida: async (f, b) => {
+    const fd = new FormData(f), total = dinheiro(num(fd.get('valor_total'))), par = Math.max(1, Math.min(360, +fd.get('parcelas') || 1));
+    if (total <= 0 || centavos(total) < par) return toast('Informe um valor válido', true);
+    const id = f.dataset.id, direcao = fd.get('direcao') === 'receber' ? 'receber' : 'devo', tipo = fd.get('tipo'), credor = (fd.get('credor') || '').trim().slice(0, 60);
+    if (!credor) return toast('Informe a pessoa ou loja', true);
+    const data_inicio = fd.get('data_inicio') || null, venc = fd.get('venc') || null;
+    if (venc && data_inicio && venc < data_inicio) return toast('O vencimento não pode ser antes da data', true);
+    const nome = ((fd.get('nome') || '').trim() || `${(DTIPOS[tipo] || DTIPOS.outro)[1]} · ${credor}`).slice(0, 60);
+    const antes = id ? byId(S.dividas, id) : null;
+    const dados = { nome, tipo, direcao, credor, emoji: fd.get('emoji') || '💳', valor_total: total, parcelas: par, data_inicio, venc, obs: (fd.get('obs') || '').trim() || null,
+      pagas: antes ? Math.min(par, Math.max(0, +fd.get('pagas') || 0)) : 0,
+      valor_parcela: antes && Number(antes.parcelas) === par && Number(antes.valor_total) === total ? num(fd.get('valor_parcela')) || +(total / par).toFixed(2) : +(total / par).toFixed(2),
+      foto: fotoVal(fd), meio_pagamento: fd.get('meio_pagamento') || null, conta_id: fd.get('conta_id') || null };
+    const mover = !id && tipo === 'emprestimo' && fd.has('mover');
+    if (mover && !dados.conta_id) return toast('Escolha a conta para movimentar o saldo', true);
+    if (mover && mesFechado(data_inicio || hoje())) return toast(AVISO_FECHADO, true);
+    if (antes && (antes.direcao || 'devo') !== direcao && S.lanc.some(l => l.divida_id === id || l.emprestimo_id === id))
+      return toast('Essa dívida já tem movimentos: não dá para trocar entre "Eu devo" e "Me devem"', true);
+    S.divTab = direcao === 'receber' ? 'receber' : 'devo';
+    return item(b, 'dividas', f, dados, 'Salvo ✅', async did => {
+      await AX.subir({ divida_id: did }, f);
+      if (!mover) return;
+      const lid = (f.dataset.lid ||= uid());
+      await db('insert', 'lancamentos', { data: { id: lid, tipo: direcao === 'receber' ? 'gasto' : 'renda', valor: total, data: data_inicio || hoje(),
+        descricao: `${direcao === 'receber' ? 'Emprestei para' : 'Empréstimo de'} ${credor}`.slice(0, 80), categoria: direcao === 'receber' ? 'Empréstimo concedido' : null,
+        conta_id: dados.conta_id, meio_pagamento: dados.meio_pagamento, emprestimo_id: did } });
+    });
   },
   fixo: (f, b) => { const fd = new FormData(f), ass = fd.get('natureza') === 'assinatura', inicio = fd.get('inicio') || null,
     fim = ass ? fd.get('fim_teste') || null : null, cancelar = fim ? fd.get('cancelar_ate') || null : null, contratado = ass ? fd.get('contratado_em') || null : null;
@@ -1052,7 +1195,7 @@ document.addEventListener('change', async e => {
   if (t.dataset && t.dataset.anx !== undefined) return AX.escolher(t);
   if (t.name === 'tipo' && t.closest('form[data-f=lanc]')) ajustaTipo(t.closest('form'));
   const lanc = t.closest('form[data-f=lanc]');
-  if (lanc && ['planejar', 'ja_pago', 'tem_teste'].includes(t.name)) ajustarPlano(lanc);
+  if (lanc && ['planejar', 'ja_pago', 'tem_teste', 'emprestimo', 'emprestei'].includes(t.name)) ajustarPlano(lanc);
   const fixo = t.closest('form[data-f=fixo]');
   if (fixo && t.name === 'natureza') { ajustarFixo(fixo); previewMarca(fixo); }
   if (t.name === 'cdi_fonte') ajustarCdi(t.closest('form'));
@@ -1074,7 +1217,7 @@ document.addEventListener('input', e => { // força da nova senha (Minha conta)
 document.addEventListener('input', e => { // parcela sugerida = total ÷ parcelas
   const f = e.target.closest && e.target.closest('form[data-f=divida]'); if (!f) return;
   if (e.target.name === 'valor_parcela') f.dataset.man = '1';
-  if (!f.dataset.man && (e.target.name === 'valor_total' || e.target.name === 'parcelas')) { const t = num(f.elements.valor_total.value), p = Math.max(1, +f.elements.parcelas.value || 1); f.elements.valor_parcela.value = t ? (t / p).toFixed(2).replace('.', ',') : ''; }
+  if (f.elements.valor_parcela && !f.dataset.man && (e.target.name === 'valor_total' || e.target.name === 'parcelas')) { const t = num(f.elements.valor_total.value), p = Math.max(1, +f.elements.parcelas.value || 1); f.elements.valor_parcela.value = t ? (t / p).toFixed(2).replace('.', ',') : ''; }
 });
 
 document.addEventListener('input', e => {
