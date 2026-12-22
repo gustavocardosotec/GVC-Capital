@@ -510,3 +510,10 @@ body:has(.ov){overflow:hidden}
  .det-head h2{font-size:1.25rem}
 }
 @media(max-width:350px){.row2{grid-template-columns:1fr}.det-acoes .btn{flex:1}}
+
+/* v1.13 · abas de Dívidas */
+.segb{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--card2);padding:4px;border-radius:999px;gap:4px;margin:14px 0}
+.segb button{border:0;background:transparent;color:inherit;font:inherit;font-size:.85rem;font-weight:600;padding:10px 4px;border-radius:999px;cursor:pointer}
+.segb button.on{background:var(--y);color:#101c33}
+.det-acoes.duo{display:grid;grid-template-columns:1fr 1fr}
+.det-acoes.duo .btn{width:100%}

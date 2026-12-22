@@ -7,7 +7,7 @@
 Do primeiro real ao último gasto, tudo no seu bolso.
 Sistema pessoal de finanças, mobile first, feito para o dia a dia.
 
-**Finanças Particulares** · Versão v1.11
+**Finanças Particulares** · Versão v1.13
 
 🌐 Site oficial: [gvc-capital.vercel.app](https://gvc-capital.vercel.app)
 
