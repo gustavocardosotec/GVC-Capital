@@ -6,7 +6,7 @@ const { env, json, body, verificarSenha } = require('./_lib');
 const TABELAS = ['config', 'rendas', 'contas', 'caixinhas', 'lancamentos', 'dividas', 'fixos', 'testes', 'anexos', 'transferencias'];
 // logos: só imagem em data URL, pequena
 const FOTO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
-const ANX_COLS = 'id,lancamento_id,renda_id,nome,mime,tamanho,nota,created_at'; // sem "dados": a imagem só vem quando abre
+const ANX_COLS = 'id,lancamento_id,renda_id,divida_id,nome,mime,tamanho,nota,created_at'; // sem "dados": a imagem só vem quando abre
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 module.exports = async (req, res) => {
@@ -96,12 +96,12 @@ module.exports = async (req, res) => {
     if (table === 'anexos') {
       if (op === 'update') { const n = d.nota; for (const k of Object.keys(d)) delete d[k]; d.nota = n == null ? null : String(n).slice(0, 300); } // só a descrição muda
       if (op === 'insert') {
-        const L = d.lancamento_id || null, R = d.renda_id || null;
-        if (!!L === !!R || (L && !UUID.test(String(L))) || (R && !UUID.test(String(R)))) return json(res, 400, { error: 'Comprovante sem item válido' });
+        const L = d.lancamento_id || null, R = d.renda_id || null, D = d.divida_id || null;
+        if ([L, R, D].filter(Boolean).length !== 1 || !UUID.test(String(L || R || D))) return json(res, 400, { error: 'Comprovante sem item válido' });
         if (typeof d.dados !== 'string' || d.dados.length > 480000 || !FOTO.test(d.dados)) return json(res, 400, { error: 'Imagem inválida ou grande demais' });
         d.mime = d.dados.slice(5, d.dados.indexOf(';')); d.tamanho = d.dados.length;
         d.nome = d.nome == null ? null : String(d.nome).slice(0, 120); d.nota = d.nota == null ? null : String(d.nota).slice(0, 300);
-        const { j: ja } = await rest(`anexos?select=id&${L ? 'lancamento_id=eq.' + L : 'renda_id=eq.' + R}&limit=12`);
+        const { j: ja } = await rest(`anexos?select=id&${L ? 'lancamento_id=eq.' + L : R ? 'renda_id=eq.' + R : 'divida_id=eq.' + D}&limit=12`);
         if ((ja || []).length >= 10 && !(ja || []).some(x => x.id === nid)) return json(res, 400, { error: 'Máximo de 10 comprovantes por item' });
       }
     }

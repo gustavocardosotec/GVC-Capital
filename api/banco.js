@@ -29,7 +29,7 @@ module.exports = async (req, res) => {
     if (!r.ok) {
       let msg = (j && j.message) || 'Erro no banco';
       let st = r.status === 401 ? 401 : r.status === 403 || /sem permiss/i.test(msg) || /permission denied/i.test(msg) ? 403 : 400;
-      if (j && j.code === 'PGRST202') { msg = nome === 'gvc_admin_uso' ? 'Falta rodar o SQL v1.9 no Supabase (pasta LOCAL/sql/v1.9.sql).' : 'Falta rodar o SQL v1.5 no Supabase (pasta LOCAL/sql/v1.5.sql).'; st = 501; }
+      if (j && j.code === 'PGRST202') { msg = nome === 'gvc_admin_uso' ? 'Falta rodar o setup.sql no Supabase (pasta LOCAL/sql/setup.sql).' : 'Falta rodar o SQL v1.5 no Supabase (pasta LOCAL/sql/v1.5.sql).'; st = 501; }
       if (st === 403) msg = 'Só o administrador pode fazer isso.';
       const e = new Error(msg); e.status = st; throw e;
     }

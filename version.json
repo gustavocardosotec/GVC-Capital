@@ -1,13 +1,13 @@
 {
-  "versao": "1.11",
-  "titulo": "Controle dos dados e telas adaptáveis",
-  "descricao": "Consulte, altere e exclua seus registros com entrada automática de centavos e telas adaptáveis.",
+  "versao": "1.15",
+  "titulo": "Categorias nas entradas",
+  "descricao": "Renda sem valor fixo, categorias na entrada e repetir lançamento.",
   "site": "gvc-capital.vercel.app",
   "notas": [
-    "👁️ Detalhes dos registros em modo de visualização",
-    "✏️ Alteração e exclusão a partir dos detalhes",
-    "🧾 Correção de lançamentos existentes em meses fechados",
-    "💰 Centavos inseridos automaticamente nos valores",
-    "📱 Telas adaptadas ao tamanho e à orientação"
+    "💰 Renda pode ser cadastrada sem valor",
+    "🏷️ Entrada com categorias, prontas ou escritas na hora",
+    "⭐ Guarde a categoria em Rendas no próprio lançamento",
+    "🔁 Repetir um lançamento com um toque",
+    "🏦 A última conta usada já vem escolhida"
   ]
 }
